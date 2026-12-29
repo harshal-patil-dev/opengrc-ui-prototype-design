@@ -108,9 +108,9 @@ export function ActionMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={ariaLabel}
-        className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#C9F0B8] text-[#1C4D16] transition-colors hover:bg-[#B8E7A3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#118253]"
+        className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#C9F0B8] text-[#1C4D16] transition-colors hover:bg-[#B8E7A3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#118253]"
       >
-        <MoreHorizontal className="h-[18px] w-[18px]" strokeWidth={2.1} />
+        <MoreHorizontal className="h-[17px] w-[17px]" strokeWidth={2.1} />
       </button>
 
       {open && (
@@ -168,6 +168,7 @@ interface PageHeaderProps {
   title: string;
   primaryAction?: PageHeaderAction;
   menuItems?: ActionMenuItem[];
+  profileSlot?: React.ReactNode;
   onOpenMobileMenu: () => void;
 }
 
@@ -176,58 +177,75 @@ export function PageHeader({
   title,
   primaryAction,
   menuItems,
+  profileSlot,
   onOpenMobileMenu,
 }: PageHeaderProps) {
   const PrimaryIcon = primaryAction?.icon;
 
   return (
-    <header className="sticky top-3 z-20 flex min-h-[68px] items-center justify-between gap-4 rounded-2xl border border-[#E5EAE7] bg-white px-4 py-3 shadow-[var(--shadow-panel)] sm:px-6 lg:top-4">
-      <div className="flex min-w-0 items-center gap-3">
+    <header className="sticky top-2.5 z-20 flex min-h-[56px] items-center justify-between gap-2 rounded-2xl border border-[#E5EAE7] bg-white px-3 py-2 shadow-[var(--shadow-panel)] sm:top-3 sm:min-h-[60px] sm:gap-3 sm:px-5 sm:py-2.5 lg:top-4">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E2E8E5] bg-[#F8FAF9] text-[#1F2C26] transition-colors hover:border-[#118253]/40 hover:bg-[#ECF7F1] hover:text-[#118253] lg:hidden"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E2E8E5] bg-[#F8FAF9] text-[#1F2C26] transition-colors hover:border-[#118253]/40 hover:bg-[#ECF7F1] hover:text-[#118253] focus-visible:outline-2 focus-visible:outline-[#118253] lg:hidden"
         >
-          <Menu className="h-5 w-5" strokeWidth={1.9} />
+          <Menu className="h-[18px] w-[18px]" strokeWidth={1.9} />
         </button>
 
-        <div className="shrink-0 lg:hidden">
+        <div className="hidden shrink-0 sm:block lg:hidden">
           <BrandLogo compact />
         </div>
 
-        <div className="min-w-0">
-          <p className="hidden text-[12px] font-medium leading-none text-[#6C7B74] sm:block">
-            {sectionLabel}
-            <span className="mx-1.5 text-[#C5D0CA]" aria-hidden="true">
-              /
+        <div className="min-w-0 flex-1">
+          <div className="hidden items-center gap-1.5 text-[11.5px] font-medium leading-none text-[#6C7B74] sm:flex">
+            <span className="truncate whitespace-nowrap">
+              {sectionLabel}
+              <span className="mx-1.5 text-[#C5D0CA]" aria-hidden="true">
+                /
+              </span>
+              <span className="text-[#4F6058]">{title}</span>
             </span>
-            <span className="text-[#4F6058]">{title}</span>
-          </p>
-          <h1 className="truncate text-[19px] font-bold tracking-[-0.02em] text-[#141F1A] sm:mt-1 sm:text-[21px] sm:leading-tight">
+          </div>
+          <h1 className="truncate text-[17px] font-bold leading-tight tracking-[-0.02em] text-[#141F1A] sm:mt-0.5 sm:text-[19px]">
             {title}
           </h1>
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2.5">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         {primaryAction && (
-          <button
-            type="button"
-            onClick={primaryAction.onClick}
-            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#118253] px-4 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0C6842] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#118253] sm:px-5 whitespace-nowrap shrink-0"
-          >
-            {PrimaryIcon && <PrimaryIcon className="h-4 w-4" strokeWidth={2.4} />}
-            <span className="hidden sm:inline">{primaryAction.label}</span>
-            <span className="sm:hidden">
-              {primaryAction.label.replace(/^Add New /, 'Add ')}
-            </span>
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={primaryAction.onClick}
+              aria-label={primaryAction.label}
+              title={primaryAction.label}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#118253] text-white transition-colors hover:bg-[#0C6842] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#118253] md:hidden"
+            >
+              {PrimaryIcon ? (
+                <PrimaryIcon className="h-4 w-4" strokeWidth={2.3} />
+              ) : (
+                <span className="text-[12px] font-semibold">+</span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={primaryAction.onClick}
+              className="hidden h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#118253] px-3.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#0C6842] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#118253] md:inline-flex lg:px-4"
+            >
+              {PrimaryIcon && <PrimaryIcon className="h-3.5 w-3.5" strokeWidth={2.4} />}
+              <span>{primaryAction.label}</span>
+            </button>
+          </>
         )}
 
         {menuItems && menuItems.length > 0 && (
           <ActionMenu items={menuItems} ariaLabel="Workspace actions menu" />
         )}
+
+        {profileSlot}
       </div>
     </header>
   );
@@ -261,20 +279,24 @@ export function SummaryCard({
   const content = (
     <>
       {period && (
-        <p className="text-[12.5px] font-medium text-[#5E6E66]">{period}</p>
+        <p className="truncate text-[11.5px] font-medium leading-tight text-[#5E6E66]">
+          {period}
+        </p>
       )}
       <p
-        className={`mt-2 font-mono text-[26px] font-bold tracking-tight tabular-nums ${
+        className={`mt-1 font-mono text-[22px] font-bold leading-tight tracking-tight tabular-nums sm:text-[24px] ${
           tone === 'default' ? 'text-[#118253]' : 'text-[#141F1A]'
         }`}
       >
         {value}
       </p>
-      <p className="mt-1 text-[13px] font-medium text-[#37463F]">{label}</p>
+      <p className="mt-0.5 truncate text-[12.5px] font-medium leading-snug text-[#37463F]">
+        {label}
+      </p>
     </>
   );
 
-  const classes = `flex w-full flex-col justify-between rounded-2xl border p-5 text-left shadow-[var(--shadow-panel)] transition-colors ${SUMMARY_TONE_STYLES[tone]}`;
+  const classes = `flex w-full min-w-0 flex-col justify-between rounded-2xl border px-3.5 py-3 text-left shadow-[var(--shadow-panel)] transition-colors sm:px-4 sm:py-3.5 ${SUMMARY_TONE_STYLES[tone]}`;
 
   if (onClick) {
     return (

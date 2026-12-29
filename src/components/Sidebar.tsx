@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BarChart3,
+  CheckSquare,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -11,7 +12,6 @@ import {
   LayoutDashboard,
   LogOut,
   Search,
-  Settings,
   Settings2,
   ShieldAlert,
   ShieldCheck,
@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import type { RolePreviewConfig } from '../config/roles';
 import { CURRENT_USER } from '../data/mockData';
 import { NAV_ITEMS, NAV_SECTIONS } from '../types/grc';
 import type { NavItemConfig, NavItemId } from '../types/grc';
@@ -27,6 +28,7 @@ import { BrandLogo } from './BrandLogo';
 const NAV_ICON_MAP: Record<NavItemId, LucideIcon> = {
   dashboard: LayoutDashboard,
   projects: FolderKanban,
+  'my-tasks': CheckSquare,
   'risk-register': ShieldAlert,
   'risk-assessment': ClipboardCheck,
   controls: ShieldCheck,
@@ -41,6 +43,7 @@ const NAV_ICON_MAP: Record<NavItemId, LucideIcon> = {
 interface SidebarProps {
   activeView: NavItemId;
   onSelectView: (view: NavItemId) => void;
+  roleConfig: RolePreviewConfig;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   isMobileOpen: boolean;
@@ -57,6 +60,7 @@ interface TooltipState {
 export function Sidebar({
   activeView,
   onSelectView,
+  roleConfig,
   isCollapsed,
   onToggleCollapse,
   isMobileOpen,
@@ -84,6 +88,12 @@ export function Sidebar({
     if (!isCollapsed) setTooltip(null);
   }, [isCollapsed]);
 
+  // Reset sidebar search and tooltips when switching preview roles
+  useEffect(() => {
+    setSearchQuery('');
+    setTooltip(null);
+  }, [roleConfig.id]);
+
   // Close mobile drawer on Escape
   useEffect(() => {
     if (!isMobileOpen) return;
@@ -94,10 +104,25 @@ export function Sidebar({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isMobileOpen, onCloseMobile]);
 
+  const roleNavItems = useMemo<NavItemConfig[]>(() => {
+    return roleConfig.navigation
+      .map((entry) => {
+        const base = NAV_ITEMS.find((n) => n.id === entry.id);
+        if (!base) return null;
+        return {
+          ...base,
+          section: entry.section,
+          label: entry.label ?? base.label,
+          description: entry.description ?? base.description,
+        };
+      })
+      .filter((item): item is NavItemConfig => item !== null);
+  }, [roleConfig.navigation]);
+
   const filteredSections = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return NAV_SECTIONS.map((section) => {
-      const items = NAV_ITEMS.filter((item) => {
+      const items = roleNavItems.filter((item) => {
         if (item.section !== section.id) return false;
         if (!query) return true;
         return (
@@ -107,7 +132,7 @@ export function Sidebar({
       });
       return { ...section, items };
     }).filter((section) => section.items.length > 0);
-  }, [searchQuery]);
+  }, [roleNavItems, searchQuery]);
 
   const handleSelect = (id: NavItemId) => {
     onSelectView(id);
@@ -318,7 +343,7 @@ export function Sidebar({
             const rect = e.currentTarget.getBoundingClientRect();
             setTooltip({
               label: CURRENT_USER.name,
-              section: `${CURRENT_USER.role} · ${CURRENT_USER.title}`,
+              section: `${roleConfig.label} · ${roleConfig.demoUserTitle}`,
               top: rect.top + rect.height / 2,
             });
           }}
@@ -339,12 +364,12 @@ export function Sidebar({
                 {CURRENT_USER.name}
               </p>
               <p className="mt-0.5 truncate text-[12px] font-medium text-[#118253]">
-                {CURRENT_USER.role}
+                {roleConfig.label}
                 <span className="mx-1.5 text-[#C1CCC6]" aria-hidden="true">
                   ·
                 </span>
                 <span className="font-normal text-[#65756E]">
-                  {CURRENT_USER.title}
+                  {roleConfig.demoUserTitle}
                 </span>
               </p>
             </div>
@@ -352,46 +377,6 @@ export function Sidebar({
         </div>
 
         <div className="space-y-1">
-          <button
-            type="button"
-            onClick={() => handleSelect('project-settings')}
-            onMouseEnter={(e) => {
-              if (!compact) return;
-              const rect = e.currentTarget.getBoundingClientRect();
-              setTooltip({
-                label: 'Settings',
-                section: 'Workspace preferences',
-                top: rect.top + rect.height / 2,
-              });
-            }}
-            onMouseLeave={() => setTooltip(null)}
-            aria-label={compact ? 'Settings' : undefined}
-            className={`group flex w-full items-center rounded-xl transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[#118253] ${
-              compact
-                ? 'mx-auto h-10 w-10 justify-center'
-                : 'min-h-[38px] gap-3 px-2.5 py-1.5 text-left'
-            } ${
-              activeView === 'project-settings'
-                ? 'bg-[#EAF6EF] text-[#0D6B43]'
-                : 'text-[#2A3831] hover:bg-[#F3F6F4] hover:text-[#141F1A]'
-            }`}
-          >
-            <Settings
-              className={`h-[18px] w-[18px] shrink-0 transition-colors ${
-                activeView === 'project-settings'
-                  ? 'text-[#118253]'
-                  : 'text-[#5C6B64] group-hover:text-[#118253]'
-              }`}
-              strokeWidth={1.85}
-              aria-hidden="true"
-            />
-            {!compact && (
-              <span className="whitespace-nowrap text-[13.5px] font-medium">
-                Settings
-              </span>
-            )}
-          </button>
-
           <button
             type="button"
             onClick={() => {

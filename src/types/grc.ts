@@ -1,6 +1,14 @@
+export type PreviewRole =
+  | 'admin'
+  | 'project_manager'
+  | 'auditor'
+  | 'viewer'
+  | 'business_user';
+
 export type NavItemId =
   | 'dashboard'
   | 'projects'
+  | 'my-tasks'
   | 'risk-register'
   | 'risk-assessment'
   | 'controls'
@@ -37,6 +45,12 @@ export const NAV_ITEMS: NavItemConfig[] = [
     label: 'Projects',
     section: 'workspace',
     description: 'Active audit programs, readiness sprints, and compliance initiatives',
+  },
+  {
+    id: 'my-tasks',
+    label: 'My Assigned Tasks',
+    section: 'workspace',
+    description: 'Open compliance tasks and evidence submissions assigned to you',
   },
   {
     id: 'risk-register',
@@ -99,12 +113,13 @@ export type TreatmentStatus = 'In Progress' | 'Completed' | 'Not Started' | 'Sch
 
 export interface RiskItem {
   id: string;
+  projectId: string;
   title: string;
   category: string;
   owner: string;
   severity: RiskSeverity;
-  likelihood: number; // 1–5
-  impact: number; // 1–5
+  likelihood: number; // 1–5 (inherent)
+  impact: number; // 1–5 (inherent)
   treatment: TreatmentStatus;
   dueDate: string;
   mitigation: string;
@@ -119,41 +134,124 @@ export interface ProjectItem {
   owner: string;
   progress: number;
   status: 'Active' | 'In Review' | 'Completed';
+  startDate?: string;
   targetDate: string;
+  completedDate?: string;
   controlsCount: number;
+  description?: string;
+  objectives?: string[];
+  illustrativeSummary?: {
+    risks: number;
+    controlTests: number;
+    evidence: number;
+    openIssues: number;
+  };
 }
+
+export type ControlEffectiveness =
+  | 'Effective'
+  | 'Partially Effective'
+  | 'Ineffective'
+  | 'Pending Review';
+
+export type ControlFrequency =
+  | 'Continuous'
+  | 'Monthly'
+  | 'Quarterly'
+  | 'Semi-Annual'
+  | 'Annual';
+
+export type ControlType = 'Preventive' | 'Detective' | 'Corrective';
 
 export interface ControlItem {
   id: string;
   code: string;
   name: string;
+  description?: string;
   domain: string;
   frameworks: string;
+  projectIds: string[];
+  controlType: ControlType;
   owner: string;
-  frequency: 'Continuous' | 'Monthly' | 'Quarterly' | 'Annual';
-  effectiveness: 'Effective' | 'Needs Attention' | 'Pending Review';
+  frequency: ControlFrequency;
+  effectiveness: ControlEffectiveness;
   lastTested: string;
 }
 
+export type ControlTestResult =
+  | 'Pass'
+  | 'Fail'
+  | 'Partial'
+  | 'In Review'
+  | 'Not Tested';
+
 export interface ControlTestItem {
   id: string;
+  controlId: string;
   controlCode: string;
   controlName: string;
+  projectIds: string[];
   cycle: string;
+  testingRound: number;
   tester: string;
+  reviewer?: string;
   sampleSize: number;
-  result: 'Pass' | 'Fail' | 'In Review';
-  testedDate: string;
+  sampleDetails?: string;
+  result: ControlTestResult;
+  testedDate?: string;
+  reviewedDate?: string;
+  notes?: string;
+  exceptionSummary?: string;
+  evidenceIds: string[];
 }
+
+export type EvidenceArtifactType =
+  | 'Policy PDF'
+  | 'System Export'
+  | 'Access Log'
+  | 'Attestation'
+  | 'Screenshot';
+
+export type EvidenceStatus =
+  | 'Pending'
+  | 'Submitted'
+  | 'Under Review'
+  | 'Accepted'
+  | 'Rejected';
 
 export interface EvidenceItem {
   id: string;
   title: string;
+  controlId: string;
   controlCode: string;
-  artifactType: 'Policy PDF' | 'System Export' | 'Access Log' | 'Attestation' | 'Screenshot';
-  uploadedBy: string;
-  uploadedDate: string;
-  status: 'Approved' | 'Under Review' | 'Requested';
+  projectIds: string[];
+  artifactType: EvidenceArtifactType;
+  uploadedBy?: string;
+  uploadedDate?: string;
+  requestedBy?: string;
+  requestedDate?: string;
+  dueDate?: string;
+  fileName?: string;
+  fileSize?: string;
+  submissionNote?: string;
+  reviewedBy?: string;
+  reviewedDate?: string;
+  reviewNote?: string;
+  status: EvidenceStatus;
+}
+
+export interface AssignedTaskItem {
+  id: string;
+  referenceCode: string;
+  title: string;
+  relatedProject: string;
+  controlId?: string;
+  controlCode: string;
+  evidenceId?: string;
+  taskType: 'Evidence Submission' | 'Action Item' | 'Evidence Review';
+  dueDate: string;
+  priority: 'High' | 'Medium' | 'Low';
+  status: 'Pending' | 'In Progress' | 'Under Review' | 'Submitted';
 }
 
 export interface IssueActionItem {
