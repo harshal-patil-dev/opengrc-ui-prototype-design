@@ -120,8 +120,8 @@ export function DashboardView({
   const currentAreaPath = `${currentLinePath} L ${currentPts[currentPts.length - 1].x} ${padTop + plotH} L ${currentPts[0].x} ${padTop + plotH} Z`;
 
   // Donut stroke calculations
-  const donutSize = 152;
-  const donutRadius = 56;
+  const donutSize = 140;
+  const donutRadius = 51;
   const circumference = 2 * Math.PI * donutRadius;
   let runningOffset = 0;
 
@@ -510,7 +510,7 @@ export function DashboardView({
         </section>
 
         {/* Right column: Primary CTA + Treatment Status donut */}
-        <div className="flex flex-col gap-5 xl:col-span-4">
+        <div className="flex min-w-0 flex-col gap-5 xl:col-span-4">
           <button
             type="button"
             onClick={onOpenAddRisk}
@@ -520,12 +520,12 @@ export function DashboardView({
             Add New Risk
           </button>
 
-          <section className="flex flex-1 flex-col justify-between rounded-2xl border border-[#E7ECE9] bg-white p-5">
+          <section className="@container flex min-w-0 flex-1 flex-col justify-between overflow-hidden rounded-2xl border border-[#E7ECE9] bg-white p-5">
             <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-[#141F1A]">
               Treatment Status
             </h2>
 
-            <div className="mt-4 flex flex-col items-center gap-5 sm:flex-row sm:justify-between">
+            <div className="mt-4 flex flex-col items-center gap-4 @sm:flex-row @sm:justify-between">
               <div className="relative shrink-0">
                 <svg
                   width={donutSize}
@@ -569,7 +569,7 @@ export function DashboardView({
                 </div>
               </div>
 
-              <ul className="w-full space-y-2.5 sm:max-w-[190px]">
+              <ul className="w-full min-w-0 space-y-2 @sm:max-w-[190px]">
                 {treatmentStats.map((seg) => {
                   const isActive = hoveredSegment === seg.label;
                   return (
@@ -577,19 +577,19 @@ export function DashboardView({
                       key={seg.label}
                       onMouseEnter={() => setHoveredSegment(seg.label)}
                       onMouseLeave={() => setHoveredSegment(null)}
-                      className={`flex cursor-default items-center justify-between gap-3 rounded-lg px-2 py-1 text-[13px] transition-colors ${
+                      className={`flex min-w-0 cursor-default items-center justify-between gap-2 rounded-lg px-2 py-1 text-[13px] transition-colors ${
                         isActive ? 'bg-[#F3F7F5]' : ''
                       }`}
                     >
-                      <span className="inline-flex items-center gap-2 text-[#2A3831]">
+                      <span className="inline-flex min-w-0 items-center gap-2 whitespace-nowrap text-[#2A3831]">
                         <span
                           className="h-2.5 w-2.5 shrink-0 rounded-full"
                           style={{ backgroundColor: seg.color }}
                           aria-hidden="true"
                         />
-                        {seg.label}
+                        <span className="truncate">{seg.label}</span>
                       </span>
-                      <span className="font-mono text-[12.5px] font-semibold text-[#141F1A] tabular-nums">
+                      <span className="shrink-0 whitespace-nowrap font-mono text-[12.5px] font-semibold text-[#141F1A] tabular-nums">
                         {seg.pct.toFixed(1)}%
                       </span>
                     </li>
