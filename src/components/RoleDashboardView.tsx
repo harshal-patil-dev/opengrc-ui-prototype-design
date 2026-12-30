@@ -908,10 +908,10 @@ export function RoleDashboardView({
                 key={action.id}
                 type="button"
                 onClick={() => handleQuickAction(action)}
-                className={`group flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#118253] ${
+                className={`group flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all duration-150 active:scale-[0.995] focus-visible:outline-2 focus-visible:outline-[#118253] ${
                   isPrimary
-                    ? 'border-[#118253] bg-[#118253] text-white hover:bg-[#0C6842]'
-                    : 'border-[#E5EAE7] bg-[#FAFBFB] text-[#141F1A] hover:border-[#118253]/40 hover:bg-[#ECF7F1]'
+                    ? 'border-[#118253] bg-[#118253] text-white hover:bg-[#0C6842] hover:shadow-[0_4px_12px_-4px_rgba(17,130,83,0.4)]'
+                    : 'border-[#E5EAE7] bg-[#FAFBFB] text-[#141F1A] hover:border-[#118253]/40 hover:bg-[#ECF7F1] hover:shadow-[0_4px_12px_-8px_rgba(17,130,83,0.22)]'
                 }`}
               >
                 <div className="min-w-0">
@@ -1083,7 +1083,7 @@ export function RoleDashboardView({
                     key={item.id}
                     type="button"
                     onClick={() => onNavigate(item.targetView!)}
-                    className="rounded-xl border border-[#ECEFED] bg-[#FAFBFB] p-3 text-left transition-colors hover:border-[#118253]/40 hover:bg-[#F5FAF7] focus-visible:outline-2 focus-visible:outline-[#118253]"
+                    className="card-interactive rounded-xl border border-[#ECEFED] bg-[#FAFBFB] p-3 text-left hover:bg-[#F5FAF7] focus-visible:outline-2 focus-visible:outline-[#118253]"
                   >
                     {inner}
                   </button>

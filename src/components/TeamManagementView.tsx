@@ -201,9 +201,9 @@ function InviteMemberModal({
         type="button"
         onClick={onClose}
         aria-label="Close invite member dialog"
-        className="fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
+        className="animate-backdrop-enter fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
       />
-      <div className="relative z-10 flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
+      <div className="animate-modal-enter relative z-10 flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
         <div className="flex items-start justify-between gap-3 border-b border-[#EEF2F0] px-5 py-4 sm:px-6">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECF7F1] text-[#118253]">
@@ -488,9 +488,9 @@ function MemberDetailModal({
         type="button"
         onClick={onClose}
         aria-label="Close member details"
-        className="fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
+        className="animate-backdrop-enter fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
       />
-      <div className="relative z-10 flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
+      <div className="animate-modal-enter relative z-10 flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-[#EEF2F0] px-5 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
@@ -1114,13 +1114,13 @@ export function TeamManagementView({
               <table className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-[#ECEFED] bg-[#F8FAF9] text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#5C6B64]">
-                    <th className="w-[29%] px-5 py-3">Member</th>
-                    <th className="w-[15%] px-3 py-3">Role</th>
-                    <th className="w-[17%] px-3 py-3">Department</th>
-                    <th className="w-[11%] px-3 py-3">Projects</th>
-                    <th className="w-[10%] px-3 py-3 text-right">Assigned</th>
-                    <th className="w-[12%] px-3 py-3">Status</th>
-                    <th className="w-[6%] px-3 py-3 text-right">
+                    <th className="w-[34%] px-4 py-3 xl:w-[26%] xl:px-5">Member</th>
+                    <th className="w-[22%] px-2 py-3 xl:w-[16%] xl:px-3">Role</th>
+                    <th className="hidden px-3 py-3 xl:table-cell xl:w-[16%]">Department</th>
+                    <th className="w-[12%] px-2 py-3 xl:w-[11%] xl:px-3">Projects</th>
+                    <th className="w-[9%] px-2 py-3 text-right xl:w-[9%] xl:px-3">Assigned</th>
+                    <th className="w-[16%] px-2 py-3 xl:w-[14%] xl:px-3">Status</th>
+                    <th className="w-[7%] px-2 py-3 text-right xl:w-[8%] xl:px-3">
                       <span className="sr-only">Actions</span>
                     </th>
                   </tr>
@@ -1135,7 +1135,7 @@ export function TeamManagementView({
                         onClick={() => setSelectedMemberId(member.id)}
                         className="cursor-pointer transition-colors hover:bg-[#F7FAF8]"
                       >
-                        <td className="px-5 py-3.5 align-middle">
+                        <td className="px-4 py-3.5 align-middle xl:px-5">
                           <div className="flex min-w-0 items-center gap-3">
                             <div
                               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[12px] font-bold ${
@@ -1154,22 +1154,23 @@ export function TeamManagementView({
                               </p>
                               <p className="truncate text-[12px] text-[#65756E]">
                                 {member.email}
+                                <span className="xl:hidden"> · {member.department}</span>
                               </p>
                             </div>
                           </div>
                         </td>
-                        <td className="px-3 py-3.5 align-middle">
+                        <td className="px-2 py-3.5 align-middle xl:px-3">
                           <StatusBadge
                             label={member.role}
                             tone={ROLE_TONE[member.role]}
                           />
                         </td>
-                        <td className="px-3 py-3.5 align-middle">
+                        <td className="hidden px-3 py-3.5 align-middle xl:table-cell">
                           <span className="block truncate text-[12.5px] text-[#35463E]">
                             {member.department}
                           </span>
                         </td>
-                        <td className="px-3 py-3.5 align-middle">
+                        <td className="px-2 py-3.5 align-middle xl:px-3">
                           <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#2A3831]">
                             <FolderKanban
                               className="h-3.5 w-3.5 shrink-0 text-[#788780]"
@@ -1187,7 +1188,7 @@ export function TeamManagementView({
                             </span>
                           </div>
                         </td>
-                        <td className="px-3 py-3.5 text-right align-middle">
+                        <td className="px-2 py-3.5 text-right align-middle xl:px-3">
                           <span
                             title={
                               stat
@@ -1199,7 +1200,7 @@ export function TeamManagementView({
                             {total}
                           </span>
                         </td>
-                        <td className="px-3 py-3.5 align-middle">
+                        <td className="px-2 py-3.5 align-middle xl:px-3">
                           <StatusBadge
                             label={
                               member.status === 'Pending Invitation'
@@ -1209,7 +1210,7 @@ export function TeamManagementView({
                             tone={STATUS_TONE[member.status]}
                           />
                         </td>
-                        <td className="px-3 py-3.5 text-right align-middle">
+                        <td className="px-2 py-3.5 text-right align-middle xl:px-3">
                           <button
                             type="button"
                             onClick={(e) => {

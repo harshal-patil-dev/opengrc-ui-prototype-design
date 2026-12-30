@@ -299,7 +299,7 @@ export function Sidebar({
                           onBlur={() => setTooltip(null)}
                           aria-current={isActive ? 'page' : undefined}
                           aria-label={compact ? item.label : undefined}
-                          className={`group flex w-full items-center rounded-xl transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#118253] ${
+                          className={`group flex w-full items-center rounded-xl transition-all duration-150 active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#118253] ${
                             compact
                               ? 'mx-auto h-10 w-10 justify-center'
                               : 'min-h-[40px] gap-3 px-3 py-2 text-left'
@@ -477,11 +477,11 @@ export function Sidebar({
         >
           <button
             type="button"
-            className="fixed inset-0 bg-[#141F1A]/30 backdrop-blur-[1px] transition-opacity"
+            className="animate-backdrop-enter fixed inset-0 bg-[#141F1A]/30 backdrop-blur-[1px]"
             onClick={onCloseMobile}
             aria-label="Close navigation menu backdrop"
           />
-          <aside className="relative z-10 flex h-full w-[280px] max-w-[85vw] flex-col rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
+          <aside className="animate-drawer-enter relative z-10 flex h-full w-[280px] max-w-[85vw] flex-col rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
             {renderSidebarContent(false, true)}
           </aside>
         </div>

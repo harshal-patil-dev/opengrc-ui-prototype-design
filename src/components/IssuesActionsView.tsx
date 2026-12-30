@@ -277,12 +277,12 @@ function IssueFormModal({
         type="button"
         onClick={onClose}
         aria-label="Close issue modal backdrop"
-        className="fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
+        className="animate-backdrop-enter fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
       />
       <form
         noValidate
         onSubmit={handleSubmit}
-        className="relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
+        className="animate-modal-enter relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E5EAE7] px-5 py-4 sm:px-6">
           <div>
@@ -942,14 +942,14 @@ export function IssuesActionsView({
               <table className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-[#ECEFED] bg-[#F7F9F8] text-[11px] font-semibold text-[#5C6B64]">
-                    <th className="w-[12%] py-2.5 pl-4 pr-1.5 xl:w-[9%]">Issue ID</th>
-                    <th className="w-[33%] px-2 py-2.5 xl:w-[27%]">Action Item</th>
-                    <th className="hidden px-2 py-2.5 xl:table-cell xl:w-[10%]">Project</th>
-                    <th className="hidden px-2 py-2.5 lg:table-cell lg:w-[13%]">Owner</th>
-                    <th className="w-[11%] px-1.5 py-2.5 xl:w-[9%]">Priority</th>
-                    <th className="w-[13%] px-1.5 py-2.5 xl:w-[10%]">Status</th>
-                    <th className="w-[14%] px-1.5 py-2.5 text-right xl:w-[11%]">Due Date</th>
-                    <th className="w-[17%] py-2.5 pl-1.5 pr-4 text-right xl:w-[11%]">
+                    <th className="w-[12%] py-2.5 pl-4 pr-1.5 lg:w-[11%] xl:w-[9%]">Issue ID</th>
+                    <th className="w-[33%] px-2 py-2.5 lg:w-[23%] xl:w-[23%]">Action Item</th>
+                    <th className="hidden px-2 py-2.5 xl:table-cell xl:w-[9%]">Project</th>
+                    <th className="hidden px-2 py-2.5 lg:table-cell lg:w-[13%] xl:w-[12%]">Owner</th>
+                    <th className="w-[12%] px-1.5 py-2.5 lg:w-[11%] xl:w-[9%]">Priority</th>
+                    <th className="w-[14%] px-1.5 py-2.5 lg:w-[13%] xl:w-[11%]">Status</th>
+                    <th className="w-[15%] px-1.5 py-2.5 text-right lg:w-[15%] xl:w-[14%]">Due Date</th>
+                    <th className="w-[14%] py-2.5 pl-1.5 pr-4 text-right lg:w-[14%] xl:w-[13%]">
                       {isAuditor ? 'Review' : 'Action'}
                     </th>
                   </tr>
@@ -1306,9 +1306,9 @@ export function IssuesActionsView({
               type="button"
               onClick={() => setSelectedIssueId(null)}
               aria-label="Close issue detail backdrop"
-              className="fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
+              className="animate-backdrop-enter fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
             />
-            <div className="relative z-10 flex h-dvh w-full max-w-[540px] flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl sm:border sm:border-[#E5EAE7]">
+            <div className="animate-drawer-right-enter relative z-10 flex h-dvh w-full max-w-[540px] flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl sm:border sm:border-[#E5EAE7]">
               {/* Header */}
               <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#E5EAE7] px-5 py-4">
                 <div className="min-w-0">

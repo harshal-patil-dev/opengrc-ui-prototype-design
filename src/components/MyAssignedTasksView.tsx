@@ -187,6 +187,7 @@ export function MyAssignedTasksView({
           </p>
         </div>
 
+        <div key={statusFilter} className="animate-tab-enter">
         {filteredTasks.length === 0 ? (
           <EmptyState
             icon={ClipboardList}
@@ -426,18 +427,19 @@ export function MyAssignedTasksView({
             </div>
           </>
         )}
+        </div>
       </section>
 
       {activeEvidenceTask && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#141F1A]/40 p-4 backdrop-blur-[1px]"
+          className="animate-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-[#141F1A]/40 p-4 backdrop-blur-[1px]"
           role="dialog"
           aria-modal="true"
           aria-labelledby="my-actions-submit-title"
           onClick={() => setActiveEvidenceTask(null)}
         >
           <div
-            className="animate-panel-enter flex max-h-[90dvh] w-full max-w-[520px] flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
+            className="animate-modal-enter flex max-h-[90dvh] w-full max-w-[520px] flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#ECEFED] px-5 py-4">

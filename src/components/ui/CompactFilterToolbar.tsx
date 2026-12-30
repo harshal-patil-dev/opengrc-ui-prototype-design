@@ -252,7 +252,7 @@ export function CompactFilterToolbar({
             <div
               role="dialog"
               aria-label={moreFiltersTitle}
-              className="absolute right-0 z-30 mt-2 w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#DFE6E2] bg-white p-4 shadow-[0_12px_32px_rgba(20,31,26,0.12)] sm:w-[400px]"
+              className="animate-dropdown-enter absolute right-0 z-30 mt-2 w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#DFE6E2] bg-white p-4 shadow-[0_12px_32px_rgba(20,31,26,0.12)] sm:w-[400px]"
             >
               <div className="flex items-center justify-between gap-2 border-b border-[#EEF2F0] pb-2.5">
                 <div className="flex items-center gap-2">
@@ -390,7 +390,7 @@ export function CompactFilterToolbar({
 
       {/* Mobile Expandable Panel */}
       {isMobileOpen && (
-        <div className="mt-2.5 space-y-2.5 border-t border-[#EEF2F0] pt-2.5 md:hidden">
+        <div className="animate-section-expand mt-2.5 space-y-2.5 border-t border-[#EEF2F0] pt-2.5 md:hidden">
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {mobilePrimaryFilters}
             {secondaryFilters}

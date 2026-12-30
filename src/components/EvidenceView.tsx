@@ -320,13 +320,13 @@ function EvidenceUploadModal({
         type="button"
         onClick={handleClose}
         aria-label="Close evidence upload modal backdrop"
-        className="fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
+        className="animate-backdrop-enter fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
       />
 
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
+        className="animate-modal-enter relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E5EAE7] px-5 py-4 sm:px-6">
           <div className="min-w-0">
@@ -1052,7 +1052,7 @@ export function EvidenceView({
               <div
                 role="dialog"
                 aria-label="More evidence filters"
-                className="absolute right-0 z-30 mt-2 w-[380px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#DFE6E2] bg-white p-4 shadow-[0_12px_32px_rgba(20,31,26,0.12)] sm:w-[420px]"
+                className="animate-dropdown-enter absolute right-0 z-30 mt-2 w-[380px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#DFE6E2] bg-white p-4 shadow-[0_12px_32px_rgba(20,31,26,0.12)] sm:w-[420px]"
               >
                 <div className="flex items-center justify-between gap-2 border-b border-[#EEF2F0] pb-2.5">
                   <div className="flex items-center gap-2">
@@ -1277,7 +1277,7 @@ export function EvidenceView({
 
         {/* Mobile Expandable Filter Panel */}
         {isMobileFiltersOpen && (
-          <div className="mt-2.5 space-y-2.5 border-t border-[#EEF2F0] pt-2.5 md:hidden">
+          <div className="animate-section-expand mt-2.5 space-y-2.5 border-t border-[#EEF2F0] pt-2.5 md:hidden">
             <div>
               <span className="mb-1.5 block text-[11.5px] font-medium text-[#52615A]">
                 Status
@@ -1448,6 +1448,7 @@ export function EvidenceView({
 
       {/* Evidence Table Card */}
       <section className="overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-[var(--shadow-panel)]">
+        <div key={statusTab} className="animate-tab-enter">
         {filteredEvidence.length === 0 ? (
           <EmptyState
             icon={FileText}
@@ -1474,30 +1475,30 @@ export function EvidenceView({
           />
         ) : (
           <>
-            {/* Tablet & Desktop Table — zero horizontal scroll */}
-            <div className="hidden md:block">
+            {/* Tablet & Desktop Table — balanced widths so dates never clip */}
+            <div className="hidden overflow-x-auto subtle-scroll md:block">
               <table className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-[#ECEFED] bg-[#F7F9F8] text-[11.5px] font-semibold text-[#5C6B64]">
-                    <th className="w-[14%] py-2.5 pl-3.5 pr-2 xl:w-[11%] xl:pl-5">
+                    <th className="w-[13%] py-2.5 pl-3.5 pr-2 xl:w-[11%] xl:pl-5">
                       Artifact ID
                     </th>
-                    <th className="w-[38%] px-2.5 py-2.5 xl:w-[29%]">
+                    <th className="w-[32%] px-2.5 py-2.5 xl:w-[25%]">
                       Document Title
                     </th>
-                    <th className="hidden px-2.5 py-2.5 xl:table-cell xl:w-[11%]">
+                    <th className="hidden px-2.5 py-2.5 xl:table-cell xl:w-[9%]">
                       Control
                     </th>
-                    <th className="hidden px-2.5 py-2.5 xl:table-cell xl:w-[12%]">
+                    <th className="hidden px-2.5 py-2.5 xl:table-cell xl:w-[11%]">
                       Type
                     </th>
-                    <th className="w-[17%] px-2 py-2.5 xl:w-[13%]">
+                    <th className="w-[16%] px-2 py-2.5 xl:w-[13%]">
                       Contributor
                     </th>
                     <th className="w-[17%] px-2 py-2.5 xl:w-[13%]">
                       Status
                     </th>
-                    <th className="w-[14%] py-2.5 pl-1.5 pr-3.5 text-right xl:w-[11%] xl:pr-5">
+                    <th className="w-[22%] py-2.5 pl-1.5 pr-3.5 text-right xl:w-[18%] xl:pr-5">
                       Date
                     </th>
                   </tr>
@@ -1609,9 +1610,10 @@ export function EvidenceView({
 
                         <td className="py-2.5 pl-1.5 pr-3.5 text-right xl:pr-5">
                           <p
+                            title={displayDate}
                             className={`whitespace-nowrap font-mono text-[11.5px] tabular-nums ${
                               evd.status === 'Pending'
-                                ? 'text-[#9A5B06]'
+                                ? 'font-medium text-[#9A5B06]'
                                 : 'text-[#52615A]'
                             }`}
                           >
@@ -1782,6 +1784,7 @@ export function EvidenceView({
             </nav>
           </>
         )}
+        </div>
       </section>
 
       {/* Evidence Details & Review Centered Modal (accessible to all roles in scope) */}
@@ -1824,9 +1827,9 @@ export function EvidenceView({
               type="button"
               onClick={closeDetails}
               aria-label="Close evidence details backdrop"
-              className="fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
+              className="animate-backdrop-enter fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
             />
-            <div className="relative z-10 flex max-h-[90dvh] w-full max-w-[580px] flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
+            <div className="animate-modal-enter relative z-10 flex max-h-[90dvh] w-full max-w-[580px] flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
               <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E5EAE7] px-5 py-4 sm:px-6">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">

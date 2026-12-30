@@ -822,6 +822,8 @@ export function ReportsAnalyticsView({
         </section>
       </div>
 
+      {/* ---------------- TAB CONTENT ---------------- */}
+      <div key={effectiveTab} className="animate-tab-enter">
       {/* ---------------- TAB: EXECUTIVE SUMMARY ---------------- */}
       {effectiveTab === 'executive' && (
         <div className="space-y-4">
@@ -1404,6 +1406,7 @@ export function ReportsAnalyticsView({
           </section>
         </div>
       )}
+      </div>
     </div>
   );
 }

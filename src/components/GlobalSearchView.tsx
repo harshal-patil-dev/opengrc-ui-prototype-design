@@ -489,7 +489,7 @@ export function GlobalSearchView({
             }}
           />
         ) : (
-          <>
+          <div key={selectedCategory} className="animate-tab-enter">
             {/* Desktop & Tablet Table — zero horizontal scroll */}
             <div className="hidden md:block">
               <table className="w-full table-fixed border-collapse text-left">
@@ -613,7 +613,7 @@ export function GlobalSearchView({
                 </article>
               ))}
             </div>
-          </>
+          </div>
         )}
       </section>
     </div>

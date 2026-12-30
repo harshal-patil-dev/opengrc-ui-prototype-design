@@ -270,9 +270,9 @@ function ProjectTypeModal({
         type="button"
         onClick={onClose}
         aria-label="Close project type modal"
-        className="fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
+        className="animate-backdrop-enter fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
       />
-      <div className="relative z-10 flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
+      <div className="animate-modal-enter relative z-10 flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#EEF2F0] px-5 py-4 sm:px-6">
           <div>
             <h2
@@ -646,9 +646,9 @@ function CustomFieldModal({
         type="button"
         onClick={onClose}
         aria-label="Close custom field modal"
-        className="fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
+        className="animate-backdrop-enter fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
       />
-      <div className="relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
+      <div className="animate-modal-enter relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
         <div className="flex items-start justify-between gap-3 border-b border-[#EEF2F0] px-5 py-4 sm:px-6">
           <div>
             <h2
@@ -1011,6 +1011,7 @@ export function ProjectSettingsView({
         })}
       </div>
 
+      <div key={activeTab} className="animate-tab-enter">
       {/* ================================================================== */}
       {/* TAB 1: PROJECT TYPES                                               */}
       {/* ================================================================== */}
@@ -1949,6 +1950,7 @@ export function ProjectSettingsView({
           </div>
         </div>
       )}
+      </div>
 
       {/* Modals */}
       <ProjectTypeModal

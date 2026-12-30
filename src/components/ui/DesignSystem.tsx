@@ -108,7 +108,7 @@ export function ActionMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={ariaLabel}
-        className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#C9F0B8] text-[#1C4D16] transition-colors hover:bg-[#B8E7A3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#118253]"
+        className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#C9F0B8] text-[#1C4D16] transition-all duration-150 hover:bg-[#B8E7A3] active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#118253]"
       >
         <MoreHorizontal className="h-[17px] w-[17px]" strokeWidth={2.1} />
       </button>
@@ -116,7 +116,7 @@ export function ActionMenu({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-[calc(100%+8px)] z-40 min-w-[200px] rounded-xl border border-[#E2E8E5] bg-white p-1.5 shadow-lg"
+          className="animate-dropdown-enter absolute right-0 top-[calc(100%+8px)] z-40 min-w-[200px] rounded-xl border border-[#E2E8E5] bg-white p-1.5 shadow-lg"
         >
           {items.map((item) => {
             const Icon = item.icon;
@@ -296,14 +296,14 @@ export function SummaryCard({
     </>
   );
 
-  const classes = `flex w-full min-w-0 flex-col justify-between rounded-2xl border px-3.5 py-3 text-left shadow-[var(--shadow-panel)] transition-colors sm:px-4 sm:py-3.5 ${SUMMARY_TONE_STYLES[tone]}`;
+  const classes = `flex w-full min-w-0 flex-col justify-between rounded-2xl border px-3.5 py-3 text-left shadow-[var(--shadow-panel)] sm:px-4 sm:py-3.5 ${SUMMARY_TONE_STYLES[tone]}`;
 
   if (onClick) {
     return (
       <button
         type="button"
         onClick={onClick}
-        className={`${classes} hover:border-[#118253]/40 focus-visible:outline-2 focus-visible:outline-[#118253]`}
+        className={`${classes} card-interactive focus-visible:outline-2 focus-visible:outline-[#118253]`}
       >
         {content}
       </button>
@@ -640,7 +640,7 @@ export function ToastBanner({
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+3.75rem))] left-3 right-3 z-[60] flex items-center gap-2.5 rounded-xl bg-[#141F1A] px-4 py-2.5 text-[13px] font-medium text-white shadow-lg sm:bottom-[max(1.25rem,env(safe-area-inset-bottom))] sm:left-auto sm:right-5 sm:max-w-md"
+      className="animate-toast-enter fixed bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+3.75rem))] left-3 right-3 z-[60] flex items-center gap-2.5 rounded-xl bg-[#141F1A] px-4 py-2.5 text-[13px] font-medium text-white shadow-lg sm:bottom-[max(1.25rem,env(safe-area-inset-bottom))] sm:left-auto sm:right-5 sm:max-w-md"
     >
       <Icon className={`h-4 w-4 shrink-0 ${iconColor}`} strokeWidth={2.2} />
       <span className="min-w-0 flex-1">{message}</span>
@@ -707,9 +707,9 @@ export function ConfirmDialog({
         type="button"
         onClick={onCancel}
         aria-label="Close confirmation dialog backdrop"
-        className="fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
+        className="animate-backdrop-enter fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
       />
-      <div className="relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-[#E5EAE7] bg-white p-4 shadow-xl sm:p-6">
+      <div className="animate-modal-enter relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-[#E5EAE7] bg-white p-4 shadow-xl sm:p-6">
         <h2
           id="confirm-dialog-title"
           className="text-[17px] font-semibold text-[#141F1A]"

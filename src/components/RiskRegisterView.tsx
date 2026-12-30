@@ -487,13 +487,13 @@ export function RiskRegisterView({
                     <th className="w-[14%] py-2.5 pl-3.5 pr-2 lg:w-[12%] lg:pl-5">
                       Risk / Project
                     </th>
-                    <th className="w-[38%] px-2.5 py-2.5 lg:w-[30%]">
+                    <th className="w-[38%] px-2.5 py-2.5 lg:w-[28%]">
                       Description
                     </th>
-                    <th className="hidden px-2.5 py-2.5 lg:table-cell lg:w-[14%]">
+                    <th className="hidden px-2.5 py-2.5 lg:table-cell lg:w-[13%]">
                       Owner
                     </th>
-                    <th className="w-[18%] px-2 py-2.5 lg:w-[13%]">
+                    <th className="w-[18%] px-2 py-2.5 lg:w-[16%]">
                       Inherent
                     </th>
                     <th className="w-[15%] px-2 py-2.5 lg:w-[15%]">
@@ -800,11 +800,11 @@ export function RiskRegisterView({
           >
             <button
               type="button"
-              className="fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
+              className="animate-backdrop-enter fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
               onClick={() => setSelectedRiskId(null)}
               aria-label="Close risk details backdrop"
             />
-            <div className="relative z-10 flex max-h-[90dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
+            <div className="animate-modal-enter relative z-10 flex max-h-[90dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
               <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E5EAE7] px-5 py-4 sm:px-6">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
