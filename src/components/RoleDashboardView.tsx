@@ -1,6 +1,13 @@
 import { useMemo } from 'react';
 import { ArrowRight } from 'lucide-react';
-import type { RolePreviewConfig, RoleQuickAction } from '../config/roles';
+import type {
+  RoleActivityItem,
+  RolePreviewConfig,
+  RoleQueueItem,
+  RoleQuickAction,
+} from '../config/roles';
+
+type ProgressEntry = NonNullable<RolePreviewConfig['progressItems']>[number];
 import type {
   AssignedTaskItem,
   ControlItem,
@@ -9,8 +16,17 @@ import type {
   IssueActionItem,
   NavItemId,
   ProjectItem,
+  ProjectTypeConfig,
   RiskItem,
+  RiskScaleConfig,
 } from '../types/grc';
+import {
+  DEFAULT_RISK_SCALE_CONFIG,
+  calculateRiskScore,
+  formatShortDate,
+  getRiskSeverityFromScore,
+  resolveRiskScaleForProject,
+} from '../utils/risk';
 import { StatusBadge, SummaryCard } from './ui/DesignSystem';
 
 interface RoleDashboardViewProps {
@@ -22,6 +38,8 @@ interface RoleDashboardViewProps {
   evidence: EvidenceItem[];
   assignedTasks: AssignedTaskItem[];
   issues: IssueActionItem[];
+  projectTypes?: ProjectTypeConfig[];
+  riskScaleConfig?: RiskScaleConfig;
   onNavigate: (view: NavItemId) => void;
   onNotify: (message: string) => void;
   onCreateProject?: () => void;
@@ -118,11 +136,21 @@ export function RoleDashboardView({
   evidence,
   assignedTasks,
   issues,
+  projectTypes,
+  riskScaleConfig = DEFAULT_RISK_SCALE_CONFIG,
   onNavigate,
   onNotify,
   onCreateProject,
   onRecordFinding,
 }: RoleDashboardViewProps) {
+  const scaleByProjectId = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof resolveRiskScaleForProject>>();
+    for (const p of projects) {
+      map.set(p.id, resolveRiskScaleForProject(p, projectTypes, riskScaleConfig));
+    }
+    return map;
+  }, [projectTypes, projects, riskScaleConfig]);
+
   // Compute role-scoped live KPI values directly from centralized session state
   const dynamicMetrics = useMemo(() => {
     const avgProgress =
@@ -164,7 +192,15 @@ export function RoleDashboardView({
         case 'pm-risks':
           return {
             ...m,
-            value: String(risks.filter((r) => r.severity === 'High').length),
+            value: String(
+              risks.filter(
+                (r) =>
+                  getRiskSeverityFromScore(
+                    calculateRiskScore(r.likelihood, r.impact),
+                    scaleByProjectId.get(r.projectId)?.config ?? riskScaleConfig,
+                  ) === 'High',
+              ).length,
+            ),
           };
         case 'pm-actions':
         case 'aud-findings':
@@ -188,12 +224,23 @@ export function RoleDashboardView({
         case 'bu-ctl':
           return { ...m, value: String(controls.length) };
         case 'bu-iss':
-          return { ...m, value: String(roleConfig.assignedIssueIds.length) };
+          return { ...m, value: String(unresolvedIssues) };
         default:
           return m;
       }
     });
-  }, [assignedTasks.length, controlTests, controls, evidence, issues, projects, risks, roleConfig]);
+  }, [
+    assignedTasks.length,
+    controlTests,
+    controls,
+    evidence,
+    issues,
+    projects,
+    riskScaleConfig,
+    risks,
+    roleConfig,
+    scaleByProjectId,
+  ]);
 
   // Role-specific compact visual summary data
   const pmSummary = useMemo(() => {
@@ -205,14 +252,18 @@ export function RoleDashboardView({
       'Not Started': 0,
     };
     risks.forEach((r) => {
-      sev[r.severity] += 1;
+      const dynamicSev = getRiskSeverityFromScore(
+        calculateRiskScore(r.likelihood, r.impact),
+        scaleByProjectId.get(r.projectId)?.config ?? riskScaleConfig,
+      );
+      sev[dynamicSev] += 1;
       trt[r.treatment] += 1;
     });
     const upcomingCount = risks.filter(
       (r) => r.treatment !== 'Completed' && r.dueDate <= '2027-01-31',
     ).length;
     return { sev, trt, upcomingCount };
-  }, [risks]);
+  }, [riskScaleConfig, risks, scaleByProjectId]);
 
   const auditorSummary = useMemo(() => {
     const tests = { Pass: 0, 'In Review': 0, Fail: 0 };
@@ -274,6 +325,397 @@ export function RoleDashboardView({
     }
   };
 
+  // Live derived dashboard progress, queues, and activity feeds
+  const liveProgressItems = useMemo<ProgressEntry[] | null>(() => {
+    if (!roleConfig.progressItems) return null;
+    return projects.slice(0, 4).map((p) => {
+      const targetStr = p.targetDate
+        ? `Target ${formatShortDate(p.targetDate)}`
+        : p.status;
+      return {
+        id: p.id,
+        label: p.name,
+        detail:
+          roleConfig.id === 'project_manager'
+            ? `${controls.filter((c) => c.projectIds.includes(p.id)).length} controls · ${targetStr}`
+            : `${p.status} · ${
+                p.status === 'Completed' && p.completedDate
+                  ? formatShortDate(p.completedDate)
+                  : targetStr
+              }`,
+        pct: p.progress,
+        targetView: 'projects',
+      };
+    });
+  }, [controls, projects, roleConfig.id, roleConfig.progressItems]);
+
+  const livePrimaryItems = useMemo<RoleQueueItem[]>(() => {
+    const sevTone = (sev: 'High' | 'Medium' | 'Low') =>
+      sev === 'High'
+        ? ('danger' as const)
+        : sev === 'Medium'
+          ? ('warning' as const)
+          : ('success' as const);
+
+    if (roleConfig.id === 'project_manager') {
+      const ranked = [...risks]
+        .map((r) => {
+          const score = calculateRiskScore(r.likelihood, r.impact);
+          const severity = getRiskSeverityFromScore(
+            score,
+            scaleByProjectId.get(r.projectId)?.config ?? riskScaleConfig,
+          );
+          return { r, score, severity };
+        })
+        .sort((a, b) => b.score - a.score || a.r.dueDate.localeCompare(b.r.dueDate));
+      const highOnly = ranked.filter((item) => item.severity === 'High');
+      const selected = (highOnly.length > 0 ? highOnly : ranked).slice(0, 4);
+      return selected.map(({ r, severity }) => ({
+        id: r.id,
+        code: r.id,
+        title: r.title,
+        meta: `${r.owner} · Due ${formatShortDate(r.dueDate)}`,
+        status: severity,
+        tone: sevTone(severity),
+        targetView: 'risk-register',
+      }));
+    }
+
+    if (roleConfig.id === 'auditor') {
+      const rank: Record<ControlTestItem['result'], number> = {
+        Fail: 1,
+        'In Review': 2,
+        Partial: 3,
+        'Not Tested': 4,
+        Pass: 5,
+      };
+      const candidates = [...controlTests]
+        .filter((t) => t.result !== 'Pass')
+        .sort(
+          (a, b) =>
+            rank[a.result] - rank[b.result] ||
+            (b.testedDate ?? '').localeCompare(a.testedDate ?? ''),
+        )
+        .slice(0, 4);
+      return candidates.map((t) => ({
+        id: t.id,
+        code: t.id,
+        title: t.controlName,
+        meta: `${t.controlCode} · Sample size ${t.sampleSize} · ${t.tester}`,
+        status: t.result,
+        tone:
+          t.result === 'Fail'
+            ? ('danger' as const)
+            : t.result === 'In Review'
+              ? ('indigo' as const)
+              : t.result === 'Partial'
+                ? ('warning' as const)
+                : ('neutral' as const),
+        targetView: 'control-testing',
+      }));
+    }
+
+    if (roleConfig.id === 'viewer') {
+      return [...risks]
+        .map((r) => {
+          const score = calculateRiskScore(r.likelihood, r.impact);
+          const severity = getRiskSeverityFromScore(
+            score,
+            scaleByProjectId.get(r.projectId)?.config ?? riskScaleConfig,
+          );
+          return { r, score, severity };
+        })
+        .sort((a, b) => b.score - a.score || a.r.dueDate.localeCompare(b.r.dueDate))
+        .slice(0, 4)
+        .map(({ r, severity }) => ({
+          id: r.id,
+          code: r.id,
+          title: r.title,
+          meta: `${r.category} · ${r.owner}`,
+          status: severity,
+          tone: sevTone(severity),
+          targetView: 'risk-register',
+        }));
+    }
+
+    // business_user: upcoming due dates across evidence + assigned tasks
+    const combined: { sortKey: string; item: RoleQueueItem }[] = [];
+    evidence
+      .filter((e) => e.status !== 'Accepted')
+      .forEach((e) => {
+        combined.push({
+          sortKey: e.dueDate ?? '9999-12-31',
+          item: {
+            id: `ev-${e.id}`,
+            code: e.id,
+            title: e.title,
+            meta: `${e.controlCode} · ${
+              e.dueDate ? `Due ${formatShortDate(e.dueDate)}` : e.artifactType
+            }`,
+            status: e.status,
+            tone:
+              e.status === 'Rejected'
+                ? 'danger'
+                : e.status === 'Pending'
+                  ? 'warning'
+                  : e.status === 'Under Review'
+                    ? 'indigo'
+                    : 'info',
+            targetView: 'evidence',
+          },
+        });
+      });
+    assignedTasks
+      .filter((t) => t.status !== 'Submitted')
+      .forEach((t) => {
+        combined.push({
+          sortKey: t.dueDate || '9999-12-31',
+          item: {
+            id: `tsk-${t.id}`,
+            code: t.referenceCode,
+            title: t.title,
+            meta: `${t.controlCode} · Due ${t.dueDate}`,
+            status: t.status,
+            tone:
+              t.status === 'Pending'
+                ? 'warning'
+                : t.status === 'Under Review'
+                  ? 'indigo'
+                  : 'info',
+            targetView: 'my-tasks',
+          },
+        });
+      });
+    return combined
+      .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+      .slice(0, 4)
+      .map((entry) => entry.item);
+  }, [assignedTasks, controlTests, evidence, riskScaleConfig, risks, roleConfig.id, scaleByProjectId]);
+
+  const liveSecondaryItems = useMemo<RoleQueueItem[]>(() => {
+    const effTone = (eff: ControlItem['effectiveness']) =>
+      eff === 'Effective'
+        ? ('success' as const)
+        : eff === 'Ineffective'
+          ? ('danger' as const)
+          : eff === 'Partially Effective'
+            ? ('warning' as const)
+            : ('neutral' as const);
+
+    if (roleConfig.id === 'auditor') {
+      const rank: Record<EvidenceItem['status'], number> = {
+        'Under Review': 1,
+        Submitted: 2,
+        Pending: 3,
+        Rejected: 4,
+        Accepted: 5,
+      };
+      return [...evidence]
+        .filter((e) => e.status !== 'Accepted')
+        .sort(
+          (a, b) =>
+            rank[a.status] - rank[b.status] ||
+            (b.uploadedDate ?? b.requestedDate ?? '').localeCompare(
+              a.uploadedDate ?? a.requestedDate ?? '',
+            ),
+        )
+        .slice(0, 4)
+        .map((e) => ({
+          id: e.id,
+          code: e.id,
+          title: e.title,
+          meta: `${e.controlCode} · ${e.artifactType}${
+            e.uploadedDate ? ` · ${formatShortDate(e.uploadedDate)}` : ''
+          }`,
+          status: e.status,
+          tone:
+            e.status === 'Rejected'
+              ? 'danger'
+              : e.status === 'Under Review'
+                ? 'indigo'
+                : e.status === 'Submitted'
+                  ? 'info'
+                  : 'warning',
+          targetView: 'evidence',
+        }));
+    }
+
+    const rank: Record<ControlItem['effectiveness'], number> = {
+      Ineffective: 1,
+      'Partially Effective': 2,
+      'Pending Review': 3,
+      Effective: 4,
+    };
+    return [...controls]
+      .sort((a, b) => rank[a.effectiveness] - rank[b.effectiveness])
+      .slice(0, 4)
+      .map((c) => ({
+        id: c.id,
+        code: c.code,
+        title: c.name,
+        meta:
+          roleConfig.id === 'business_user'
+            ? `${c.frequency} · ${c.domain}`
+            : `${c.frequency} · ${c.owner}`,
+        status: c.effectiveness,
+        tone: effTone(c.effectiveness),
+        targetView: 'controls',
+      }));
+  }, [controls, evidence, roleConfig.id]);
+
+  const liveRecentActivity = useMemo<RoleActivityItem[]>(() => {
+    const entries: { dateKey: string; item: RoleActivityItem }[] = [];
+
+    if (roleConfig.id === 'project_manager') {
+      issues.forEach((iss) => {
+        const d = iss.updatedAt ?? iss.createdAt ?? iss.dueDate;
+        entries.push({
+          dateKey: d,
+          item: {
+            id: `act-iss-${iss.id}`,
+            title: `${iss.id}: ${iss.title} (${iss.status})`,
+            meta: `${iss.owner} · ${iss.projectId}`,
+            time: formatShortDate(d),
+            targetView: 'issues-actions',
+          },
+        });
+      });
+      evidence.forEach((evd) => {
+        const d = evd.uploadedDate ?? evd.requestedDate ?? evd.dueDate ?? '';
+        if (!d) return;
+        entries.push({
+          dateKey: d,
+          item: {
+            id: `act-evd-${evd.id}`,
+            title: `${evd.id} ${evd.status.toLowerCase()} for ${evd.controlCode}`,
+            meta: evd.title,
+            time: formatShortDate(d),
+            targetView: 'evidence',
+          },
+        });
+      });
+      controlTests.forEach((t) => {
+        const d = t.reviewedDate ?? t.testedDate ?? '';
+        if (!d) return;
+        entries.push({
+          dateKey: d,
+          item: {
+            id: `act-tst-${t.id}`,
+            title: `${t.id} (${t.controlCode}) marked ${t.result}`,
+            meta: `${t.cycle} · ${t.tester}`,
+            time: formatShortDate(d),
+            targetView: 'control-testing',
+          },
+        });
+      });
+    } else if (roleConfig.id === 'auditor') {
+      controlTests.forEach((t) => {
+        const d = t.reviewedDate ?? t.testedDate ?? '';
+        if (!d) return;
+        entries.push({
+          dateKey: d,
+          item: {
+            id: `act-tst-${t.id}`,
+            title: `${t.id} on ${t.controlCode} — ${t.result}`,
+            meta: `${t.cycle} · Sample ${t.sampleSize}`,
+            time: formatShortDate(d),
+            targetView: 'control-testing',
+          },
+        });
+      });
+      evidence.forEach((evd) => {
+        const d = evd.reviewedDate ?? evd.uploadedDate ?? evd.requestedDate ?? '';
+        if (!d) return;
+        entries.push({
+          dateKey: d,
+          item: {
+            id: `act-evd-${evd.id}`,
+            title: `${evd.id} (${evd.status}) for ${evd.controlCode}`,
+            meta: evd.title,
+            time: formatShortDate(d),
+            targetView: 'evidence',
+          },
+        });
+      });
+      issues.forEach((iss) => {
+        const d = iss.updatedAt ?? iss.createdAt ?? '';
+        if (!d) return;
+        entries.push({
+          dateKey: d,
+          item: {
+            id: `act-iss-${iss.id}`,
+            title: `${iss.id} logged (${iss.priority}): ${iss.title}`,
+            meta: iss.source,
+            time: formatShortDate(d),
+            targetView: 'issues-actions',
+          },
+        });
+      });
+    } else if (roleConfig.id === 'viewer') {
+      projects.forEach((p) => {
+        const d = p.completedDate ?? p.startDate ?? '';
+        if (!d) return;
+        entries.push({
+          dateKey: d,
+          item: {
+            id: `act-prj-${p.id}`,
+            title: `${p.name} (${p.status} · ${p.progress}%)`,
+            meta: `${p.id} · ${p.framework}`,
+            time: formatShortDate(d),
+            targetView: 'projects',
+          },
+        });
+      });
+      controls.forEach((c) => {
+        if (!c.lastTested) return;
+        entries.push({
+          dateKey: c.lastTested,
+          item: {
+            id: `act-ctl-${c.id}`,
+            title: `${c.code} assessed as ${c.effectiveness}`,
+            meta: c.domain,
+            time: formatShortDate(c.lastTested),
+            targetView: 'controls',
+          },
+        });
+      });
+    } else {
+      // business_user
+      evidence.forEach((evd) => {
+        const d = evd.reviewedDate ?? evd.uploadedDate ?? evd.dueDate ?? '';
+        if (!d) return;
+        entries.push({
+          dateKey: d,
+          item: {
+            id: `act-evd-${evd.id}`,
+            title: `${evd.id} (${evd.status}) — ${evd.title}`,
+            meta: `Control ${evd.controlCode}`,
+            time: formatShortDate(d),
+            targetView: 'evidence',
+          },
+        });
+      });
+      issues.forEach((iss) => {
+        const d = iss.updatedAt ?? iss.dueDate;
+        entries.push({
+          dateKey: d,
+          item: {
+            id: `act-iss-${iss.id}`,
+            title: `${iss.id} (${iss.status}) — ${iss.title}`,
+            meta: iss.source,
+            time: formatShortDate(d),
+            targetView: 'issues-actions',
+          },
+        });
+      });
+    }
+
+    return entries
+      .sort((a, b) => b.dateKey.localeCompare(a.dateKey))
+      .slice(0, 4)
+      .map((entry) => entry.item);
+  }, [controlTests, controls, evidence, issues, projects, roleConfig.id]);
+
   const quickActionsGridClass =
     roleConfig.quickActions.length === 1
       ? 'sm:grid-cols-1'
@@ -282,7 +724,7 @@ export function RoleDashboardView({
         : 'sm:grid-cols-2 lg:grid-cols-3';
 
   const progressGridClass =
-    (roleConfig.progressItems?.length ?? 0) === 3
+    (liveProgressItems?.length ?? 0) === 3
       ? 'sm:grid-cols-3'
       : 'sm:grid-cols-2 xl:grid-cols-4';
 
@@ -299,11 +741,11 @@ export function RoleDashboardView({
         </span>
       </div>
 
-      {roleConfig.primaryListItems.length === 0 ? (
+      {livePrimaryItems.length === 0 ? (
         <CardEmptyState message="No items currently in this queue." />
       ) : (
         <ul className="divide-y divide-[#EEF2F0]">
-          {roleConfig.primaryListItems.map((item) => (
+          {livePrimaryItems.map((item) => (
             <li key={item.id}>
               <button
                 type="button"
@@ -343,11 +785,11 @@ export function RoleDashboardView({
         )}
       </div>
 
-      {roleConfig.secondaryListItems.length === 0 ? (
+      {liveSecondaryItems.length === 0 ? (
         <CardEmptyState message="No items currently available to review." />
       ) : (
         <ul className="divide-y divide-[#EEF2F0]">
-          {roleConfig.secondaryListItems.map((item) => (
+          {liveSecondaryItems.map((item) => (
             <li key={item.id}>
               <button
                 type="button"
@@ -380,11 +822,11 @@ export function RoleDashboardView({
       <h2 className="border-b border-[#EEF2F0] pb-2.5 text-[15.5px] font-semibold tracking-[-0.01em] text-[#141F1A]">
         {roleConfig.recentActivityTitle}
       </h2>
-      {roleConfig.recentActivity.length === 0 ? (
+      {liveRecentActivity.length === 0 ? (
         <CardEmptyState message="No recent updates to show." />
       ) : (
         <ul className="divide-y divide-[#EEF2F0]">
-          {roleConfig.recentActivity.map((act) => (
+          {liveRecentActivity.map((act) => (
             <li key={act.id}>
               {act.targetView ? (
                 <button
@@ -596,7 +1038,7 @@ export function RoleDashboardView({
       )}
 
       {/* Optional Project Progress Panel (Project Manager / Viewer) */}
-      {roleConfig.progressItems && (
+      {liveProgressItems && (
         <section className={CARD_CLASS}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-[15.5px] font-semibold tracking-[-0.01em] text-[#141F1A]">
@@ -610,11 +1052,11 @@ export function RoleDashboardView({
               View all
             </button>
           </div>
-          {roleConfig.progressItems.length === 0 ? (
+          {liveProgressItems.length === 0 ? (
             <CardEmptyState message="No projects assigned in this scope." />
           ) : (
             <div className={`mt-3 grid grid-cols-1 gap-3 ${progressGridClass}`}>
-              {roleConfig.progressItems.map((item) => {
+              {liveProgressItems.map((item) => {
                 const inner = (
                   <>
                     <div className="flex items-baseline justify-between gap-2.5">

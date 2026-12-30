@@ -8,20 +8,32 @@ import {
 } from 'lucide-react';
 import type {
   ProjectItem,
+  ProjectTypeConfig,
   RiskItem,
+  RiskScaleConfig,
   RiskSeverity,
   TreatmentStatus,
 } from '../types/grc';
 import {
+  DEFAULT_RISK_SCALE_CONFIG,
   IMPACT_LABELS,
   LIKELIHOOD_LABELS,
   RISK_CATEGORIES,
   RISK_OWNERS,
+  addSeverityToCellSummary,
   calculateRiskScore,
+  createEmptyCellSummary,
+  formatCellBreakdownLabel,
+  formatCellBreakdownTitle,
+  formatScaleOptionLabel,
   formatShortDate,
   getRiskSeverityFromScore,
+  getShortScaleLabel,
+  hasMixedRiskThresholds,
   isRiskOverdue,
+  resolveRiskScaleForProject,
 } from '../utils/risk';
+import type { RiskMatrixCellSummary } from '../utils/risk';
 import { EmptyState, StatusBadge } from './ui/DesignSystem';
 import type { BadgeTone } from './ui/DesignSystem';
 import {
@@ -34,10 +46,13 @@ import type { ActiveFilterChip } from './ui/CompactFilterToolbar';
 interface RiskAssessmentViewProps {
   risks: RiskItem[];
   projects: ProjectItem[];
+  projectTypes?: ProjectTypeConfig[];
   projectNameById: Map<string, string>;
   scopeLabel?: string;
   readOnly?: boolean;
   canEditRiskTreatment: boolean;
+  ownerOptions?: string[];
+  riskScaleConfig?: RiskScaleConfig;
   onUpdateTreatment: (id: string, treatment: TreatmentStatus) => void;
 }
 
@@ -88,10 +103,13 @@ const EMPTY_CELL_STYLE: Record<RiskSeverity, string> = {
 export function RiskAssessmentView({
   risks,
   projects,
+  projectTypes,
   projectNameById,
   scopeLabel,
   readOnly = false,
   canEditRiskTreatment,
+  ownerOptions: ownerOptionsProp,
+  riskScaleConfig = DEFAULT_RISK_SCALE_CONFIG,
   onUpdateTreatment,
 }: RiskAssessmentViewProps) {
   const [query, setQuery] = useState('');
@@ -104,6 +122,55 @@ export function RiskAssessmentView({
   const [pageSize, setPageSize] = useState<number>(5);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [selectedRiskId, setSelectedRiskId] = useState<string | null>(null);
+
+  const scaleByProjectId = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof resolveRiskScaleForProject>>();
+    for (const p of projects) {
+      map.set(p.id, resolveRiskScaleForProject(p, projectTypes, riskScaleConfig));
+    }
+    return map;
+  }, [projectTypes, projects, riskScaleConfig]);
+
+  const getScaleForRisk = (projectId: string) =>
+    scaleByProjectId.get(projectId) ?? {
+      config: riskScaleConfig,
+      source: 'global' as const,
+    };
+
+  const activeMatrixResolved =
+    projectFilter !== 'All'
+      ? scaleByProjectId.get(projectFilter) ?? {
+          config: riskScaleConfig,
+          source: 'global' as const,
+        }
+      : { config: riskScaleConfig, source: 'global' as const };
+  const activeMatrixScale = activeMatrixResolved.config;
+
+  const hasMixedScales = useMemo(() => {
+    if (projectFilter !== 'All') return false;
+    const allScales = projects.map(
+      (p) =>
+        scaleByProjectId.get(p.id) ?? {
+          config: riskScaleConfig,
+          source: 'global' as const,
+        },
+    );
+    return hasMixedRiskThresholds(allScales);
+  }, [projectFilter, projects, riskScaleConfig, scaleByProjectId]);
+
+  const highRangeLabel = hasMixedScales
+    ? 'project scale'
+    : `${activeMatrixScale.highThreshold}–25`;
+  const mediumRangeLabel = hasMixedScales
+    ? 'project scale'
+    : `${activeMatrixScale.mediumThreshold}–${activeMatrixScale.highThreshold - 1}`;
+  const lowRangeLabel = hasMixedScales
+    ? 'project scale'
+    : `1–${activeMatrixScale.mediumThreshold - 1}`;
+  const likelihoodShort = (lvl: number) =>
+    getShortScaleLabel(lvl, activeMatrixScale.likelihoodLabels, LIKELIHOOD_LABELS);
+  const impactShort = (lvl: number) =>
+    getShortScaleLabel(lvl, activeMatrixScale.impactLabels, IMPACT_LABELS);
 
   const selectedRisk = useMemo(
     () => risks.find((r) => r.id === selectedRiskId) ?? null,
@@ -134,10 +201,12 @@ export function RiskAssessmentView({
   }, [risks]);
 
   const ownerOptions = useMemo(() => {
-    const merged = new Set<string>(RISK_OWNERS);
+    const merged = new Set<string>(
+      ownerOptionsProp && ownerOptionsProp.length > 0 ? ownerOptionsProp : RISK_OWNERS,
+    );
     risks.forEach((r) => merged.add(r.owner));
     return Array.from(merged).sort((a, b) => a.localeCompare(b));
-  }, [risks]);
+  }, [risks, ownerOptionsProp]);
 
   const activeSecondaryChips = useMemo<ActiveFilterChip[]>(() => {
     const items: ActiveFilterChip[] = [];
@@ -200,7 +269,8 @@ export function RiskAssessmentView({
     const q = query.trim().toLowerCase();
     return risks.filter((r) => {
       const score = calculateRiskScore(r.likelihood, r.impact);
-      const severity = getRiskSeverityFromScore(score);
+      const rScale = scaleByProjectId.get(r.projectId)?.config ?? riskScaleConfig;
+      const severity = getRiskSeverityFromScore(score, rScale);
 
       if (projectFilter !== 'All' && r.projectId !== projectFilter) return false;
       if (categoryFilter !== 'All' && r.category !== categoryFilter) return false;
@@ -229,17 +299,26 @@ export function RiskAssessmentView({
     severityFilter,
     statusFilter,
     projectNameById,
+    riskScaleConfig,
+    scaleByProjectId,
   ]);
 
-  // Pre-aggregate 5×5 matrix cell counts via Map
-  const cellCountsMap = useMemo(() => {
-    const map = new Map<string, number>();
+  // Pre-aggregate 5×5 matrix cell counts and resolved severity breakdowns via Map
+  const cellMetaMap = useMemo(() => {
+    const map = new Map<string, RiskMatrixCellSummary>();
     filteredRisks.forEach((r) => {
       const key = `${r.likelihood}-${r.impact}`;
-      map.set(key, (map.get(key) ?? 0) + 1);
+      const rScale = scaleByProjectId.get(r.projectId)?.config ?? riskScaleConfig;
+      const severity = getRiskSeverityFromScore(
+        calculateRiskScore(r.likelihood, r.impact),
+        rScale,
+      );
+      const summary = map.get(key) ?? createEmptyCellSummary();
+      addSeverityToCellSummary(summary, severity);
+      map.set(key, summary);
     });
     return map;
-  }, [filteredRisks]);
+  }, [filteredRisks, riskScaleConfig, scaleByProjectId]);
 
   // Table rows honor the optional selected matrix cell and sort by inherent score ↓ then due date ↑
   const tableRisks = useMemo(() => {
@@ -270,7 +349,8 @@ export function RiskAssessmentView({
     source.forEach((r) => {
       const score = calculateRiskScore(r.likelihood, r.impact);
       scoreSum += score;
-      const sev = getRiskSeverityFromScore(score);
+      const rScale = scaleByProjectId.get(r.projectId)?.config ?? riskScaleConfig;
+      const sev = getRiskSeverityFromScore(score, rScale);
       if (sev === 'High') high += 1;
       else if (sev === 'Medium') medium += 1;
       else low += 1;
@@ -284,7 +364,7 @@ export function RiskAssessmentView({
       low,
       avgScore: avgScore.toFixed(1),
     };
-  }, [tableRisks]);
+  }, [tableRisks, riskScaleConfig, scaleByProjectId]);
 
   const matrixPosture = useMemo(() => {
     const severity = { High: 0, Medium: 0, Low: 0 };
@@ -296,15 +376,17 @@ export function RiskAssessmentView({
     };
 
     filteredRisks.forEach((r) => {
+      const rScale = scaleByProjectId.get(r.projectId)?.config ?? riskScaleConfig;
       const sev = getRiskSeverityFromScore(
         calculateRiskScore(r.likelihood, r.impact),
+        rScale,
       );
       severity[sev] += 1;
       treatment[r.treatment] += 1;
     });
 
     return { severity, treatment, total: filteredRisks.length };
-  }, [filteredRisks]);
+  }, [filteredRisks, riskScaleConfig, scaleByProjectId]);
 
   const totalPages = Math.max(1, Math.ceil(tableRisks.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
@@ -388,9 +470,9 @@ export function RiskAssessmentView({
                 onChange={(v) => setSeverityFilter(v as 'All' | RiskSeverity)}
                 options={[
                   { value: 'All', label: 'All Severities' },
-                  { value: 'High', label: 'High (15–25)' },
-                  { value: 'Medium', label: 'Medium (9–14)' },
-                  { value: 'Low', label: 'Low (1–8)' },
+                  { value: 'High', label: `High (${highRangeLabel})` },
+                  { value: 'Medium', label: `Medium (${mediumRangeLabel})` },
+                  { value: 'Low', label: `Low (${lowRangeLabel})` },
                 ]}
               />
               {projects.length > 0 && (
@@ -420,9 +502,9 @@ export function RiskAssessmentView({
                 onChange={(v) => setSeverityFilter(v as 'All' | RiskSeverity)}
                 options={[
                   { value: 'All', label: 'All Severities' },
-                  { value: 'High', label: 'High (15–25)' },
-                  { value: 'Medium', label: 'Medium (9–14)' },
-                  { value: 'Low', label: 'Low (1–8)' },
+                  { value: 'High', label: `High (${highRangeLabel})` },
+                  { value: 'Medium', label: `Medium (${mediumRangeLabel})` },
+                  { value: 'Low', label: `Low (${lowRangeLabel})` },
                 ]}
               />
               {projects.length > 0 && (
@@ -532,9 +614,27 @@ export function RiskAssessmentView({
                 <span className="rounded-md border border-[#DCE3DF] bg-[#F4F6F5] px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#4C5B54]">
                   Inherent Risk Assessment Only
                 </span>
+                {activeMatrixResolved.source === 'project-type' && (
+                  <span
+                    title={`Active project uses custom risk scale override from ${activeMatrixResolved.projectTypeName} (Medium ≥ ${activeMatrixScale.mediumThreshold}, High ≥ ${activeMatrixScale.highThreshold})`}
+                    className="rounded-md border border-[#D4DCF5] bg-[#EEF2FF] px-2 py-0.5 text-[10.5px] font-semibold text-[#374EA2]"
+                  >
+                    {activeMatrixResolved.projectTypeName} scale ({activeMatrixScale.mediumThreshold}/{activeMatrixScale.highThreshold})
+                  </span>
+                )}
+                {hasMixedScales && (
+                  <span
+                    title={`Multiple risk scales apply across projects (global fallback ${riskScaleConfig.mediumThreshold}/${riskScaleConfig.highThreshold} plus project-type overrides). Occupied cells show highest resolved severity.`}
+                    className="rounded-md border border-[#D4DCF5] bg-[#EEF2FF] px-2 py-0.5 text-[10.5px] font-semibold text-[#374EA2]"
+                  >
+                    Mixed project scales
+                  </span>
+                )}
               </div>
               <p className="mt-1 text-[12px] text-[#6C7B74]">
-                Scores reflect inherent risk (Likelihood × Impact) prior to control mitigation. Residual risk is not currently modelled in this prototype.
+                {hasMixedScales
+                  ? 'Occupied cells reflect each risk’s highest resolved severity across project scales. Select a project for exact single-scale thresholds. Residual risk is not currently modelled.'
+                  : 'Scores reflect inherent risk (Likelihood × Impact) prior to control mitigation. Residual risk is not currently modelled in this prototype.'}
               </p>
             </div>
 
@@ -557,21 +657,21 @@ export function RiskAssessmentView({
                   className="h-2.5 w-2.5 rounded-[3px] border border-[#F2B8B3] bg-[#FEECEB]"
                   aria-hidden="true"
                 />
-                <span>High (15–25)</span>
+                <span>High ({highRangeLabel})</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span
                   className="h-2.5 w-2.5 rounded-[3px] border border-[#F2CF8C] bg-[#FEF3DD]"
                   aria-hidden="true"
                 />
-                <span>Medium (9–14)</span>
+                <span>Medium ({mediumRangeLabel})</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span
                   className="h-2.5 w-2.5 rounded-[3px] border border-[#AEE2C2] bg-[#E5F7EC]"
                   aria-hidden="true"
                 />
-                <span>Low (1–8)</span>
+                <span>Low ({lowRangeLabel})</span>
               </span>
             </div>
             <span className="text-[11px] text-[#6C7B74]">
@@ -608,17 +708,29 @@ export function RiskAssessmentView({
                         L{likelihood}
                       </span>
                       <span className="mt-0.5 hidden truncate text-[10.5px] text-[#6C7B74] sm:block">
-                        {LIKELIHOOD_SHORT[likelihood]}
+                        {likelihoodShort(likelihood)}
                       </span>
                     </div>
 
                     {[1, 2, 3, 4, 5].map((impact) => {
                       const score = calculateRiskScore(likelihood, impact);
-                      const severity = getRiskSeverityFromScore(score);
-                      const count = cellCountsMap.get(`${likelihood}-${impact}`) ?? 0;
+                      const baseSeverity = getRiskSeverityFromScore(score, activeMatrixScale);
+                      const summary = cellMetaMap.get(`${likelihood}-${impact}`);
+                      const count = summary?.total ?? 0;
+                      const displaySeverity =
+                        hasMixedScales && summary?.highestSeverity
+                          ? summary.highestSeverity
+                          : baseSeverity;
+                      const hasScaleDiff =
+                        hasMixedScales &&
+                        summary !== undefined &&
+                        summary.highestSeverity !== baseSeverity;
                       const isSelected =
                         selectedCell?.l === likelihood && selectedCell?.i === impact;
-                      const cellTooltip = `Likelihood L${likelihood} (${LIKELIHOOD_SHORT[likelihood]}) × Impact I${impact} (${IMPACT_SHORT[impact]}) = Inherent Score ${score}/25 (${severity}) · ${count} ${count === 1 ? 'risk' : 'risks'}`;
+                      const cellTooltip =
+                        hasMixedScales && summary
+                          ? `Likelihood L${likelihood} (${likelihoodShort(likelihood)}) × Impact I${impact} (${impactShort(impact)}) = Inherent Score ${score}/25 · ${count} ${count === 1 ? 'risk' : 'risks'} (${formatCellBreakdownTitle(summary)}${hasScaleDiff ? '; includes project-type scale override' : ''})`
+                          : `Likelihood L${likelihood} (${likelihoodShort(likelihood)}) × Impact I${impact} (${impactShort(impact)}) = Inherent Score ${score}/25 (${baseSeverity}) · ${count} ${count === 1 ? 'risk' : 'risks'}`;
 
                       return (
                         <button
@@ -635,8 +747,12 @@ export function RiskAssessmentView({
                           }
                           className={`group flex h-12 min-w-0 flex-col items-center justify-center rounded-xl border transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#118253] sm:h-14 ${
                             count > 0
-                              ? `${ACTIVE_CELL_STYLE[severity]} shadow-[0_1px_2px_rgba(20,31,26,0.05)] hover:brightness-[0.97]`
-                              : `${EMPTY_CELL_STYLE[severity]} opacity-75 hover:opacity-100`
+                              ? `${ACTIVE_CELL_STYLE[displaySeverity]} shadow-[0_1px_2px_rgba(20,31,26,0.05)] hover:brightness-[0.97]`
+                              : `${EMPTY_CELL_STYLE[displaySeverity]} opacity-75 hover:opacity-100`
+                          } ${
+                            summary?.isMixed && !isSelected
+                              ? 'ring-1 ring-[#374EA2]/35'
+                              : ''
                           } ${
                             isSelected
                               ? 'ring-2 ring-[#118253] ring-offset-1 opacity-100'
@@ -653,8 +769,14 @@ export function RiskAssessmentView({
                             {count}
                           </span>
                           <span className="mt-0.5 font-mono text-[9.5px] leading-none opacity-80 tabular-nums sm:mt-1 sm:text-[10.5px]">
-                            <span className="hidden sm:inline">S</span>
-                            {score}
+                            {summary?.isMixed ? (
+                              formatCellBreakdownLabel(summary)
+                            ) : (
+                              <>
+                                <span className="hidden sm:inline">S</span>
+                                {score}
+                              </>
+                            )}
                           </span>
                         </button>
                       );
@@ -671,7 +793,7 @@ export function RiskAssessmentView({
                         I{impact}
                       </span>
                       <span className="mt-0.5 hidden truncate text-[10.5px] text-[#6C7B74] sm:block">
-                        {IMPACT_SHORT[impact]}
+                        {impactShort(impact)}
                       </span>
                     </div>
                   ))}
@@ -704,19 +826,19 @@ export function RiskAssessmentView({
                 [
                   {
                     band: 'High' as const,
-                    range: '15–25',
+                    range: highRangeLabel,
                     count: matrixPosture.severity.High,
                     barColor: 'bg-[#D9534F]',
                   },
                   {
                     band: 'Medium' as const,
-                    range: '9–14',
+                    range: mediumRangeLabel,
                     count: matrixPosture.severity.Medium,
                     barColor: 'bg-[#D99B26]',
                   },
                   {
                     band: 'Low' as const,
-                    range: '1–8',
+                    range: lowRangeLabel,
                     count: matrixPosture.severity.Low,
                     barColor: 'bg-[#22A861]',
                   },
@@ -916,7 +1038,8 @@ export function RiskAssessmentView({
                 <tbody className="divide-y divide-[#EEF2F0] text-[12px]">
                   {paginatedRisks.map((risk) => {
                     const score = calculateRiskScore(risk.likelihood, risk.impact);
-                    const severity = getRiskSeverityFromScore(score);
+                    const resolvedScale = getScaleForRisk(risk.projectId);
+                    const severity = getRiskSeverityFromScore(score, resolvedScale.config);
                     const overdue = isRiskOverdue(risk);
                     const projectName =
                       projectNameById.get(risk.projectId) ?? risk.projectId;
@@ -963,7 +1086,11 @@ export function RiskAssessmentView({
 
                         <td className="hidden px-1 py-2.5 text-center xl:table-cell">
                           <span
-                            title={LIKELIHOOD_LABELS[risk.likelihood] ?? `L${risk.likelihood}`}
+                            title={formatScaleOptionLabel(
+                              risk.likelihood,
+                              resolvedScale.config.likelihoodLabels,
+                              LIKELIHOOD_LABELS,
+                            )}
                             className="font-mono text-[11.5px] font-medium text-[#37463F] tabular-nums"
                           >
                             L{risk.likelihood}
@@ -972,7 +1099,11 @@ export function RiskAssessmentView({
 
                         <td className="hidden px-1 py-2.5 text-center xl:table-cell">
                           <span
-                            title={IMPACT_LABELS[risk.impact] ?? `I${risk.impact}`}
+                            title={formatScaleOptionLabel(
+                              risk.impact,
+                              resolvedScale.config.impactLabels,
+                              IMPACT_LABELS,
+                            )}
                             className="font-mono text-[11.5px] font-medium text-[#37463F] tabular-nums"
                           >
                             I{risk.impact}
@@ -1044,7 +1175,8 @@ export function RiskAssessmentView({
             <div className="divide-y divide-[#EEF2F0] md:hidden">
               {paginatedRisks.map((risk) => {
                 const score = calculateRiskScore(risk.likelihood, risk.impact);
-                const severity = getRiskSeverityFromScore(score);
+                const resolvedScale = getScaleForRisk(risk.projectId);
+                const severity = getRiskSeverityFromScore(score, resolvedScale.config);
                 const overdue = isRiskOverdue(risk);
                 const projectName =
                   projectNameById.get(risk.projectId) ?? risk.projectId;
@@ -1186,7 +1318,8 @@ export function RiskAssessmentView({
           selectedRisk.likelihood,
           selectedRisk.impact,
         );
-        const inherentSeverity = getRiskSeverityFromScore(inherentScore);
+        const resolvedScale = getScaleForRisk(selectedRisk.projectId);
+        const inherentSeverity = getRiskSeverityFromScore(inherentScore, resolvedScale.config);
         const overdue = isRiskOverdue(selectedRisk);
         const projectName =
           projectNameById.get(selectedRisk.projectId) ?? selectedRisk.projectId;
@@ -1204,7 +1337,7 @@ export function RiskAssessmentView({
               onClick={() => setSelectedRiskId(null)}
               aria-label="Close risk details backdrop"
             />
-            <div className="relative z-10 flex max-h-[90vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
+            <div className="relative z-10 flex max-h-[90dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
               <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E5EAE7] px-5 py-4 sm:px-6">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -1238,9 +1371,19 @@ export function RiskAssessmentView({
                 <section className="rounded-xl border border-[#ECEFED] bg-[#FAFBFB] p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h3 className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#52615A]">
-                        Inherent Risk Rating
-                      </h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#52615A]">
+                          Inherent Risk Rating
+                        </h3>
+                        {resolvedScale.source === 'project-type' && (
+                          <span
+                            title={`Uses custom risk scale override from ${resolvedScale.projectTypeName} (Medium ≥ ${resolvedScale.config.mediumThreshold}, High ≥ ${resolvedScale.config.highThreshold})`}
+                            className="rounded-md border border-[#D4DCF5] bg-[#EEF2FF] px-1.5 py-0.5 text-[10px] font-semibold text-[#374EA2]"
+                          >
+                            {resolvedScale.projectTypeName} scale ({resolvedScale.config.mediumThreshold}/{resolvedScale.config.highThreshold})
+                          </span>
+                        )}
+                      </div>
                       <p className="mt-0.5 text-[11px] text-[#6C7B74]">
                         Inherent Risk Assessment Only — residual risk not modelled.
                       </p>
@@ -1262,7 +1405,11 @@ export function RiskAssessmentView({
                         L{selectedRisk.likelihood} / 5
                       </dd>
                       <dd className="text-[11px] text-[#6C7B74]">
-                        {LIKELIHOOD_SHORT[selectedRisk.likelihood] ?? ''}
+                        {getShortScaleLabel(
+                          selectedRisk.likelihood,
+                          resolvedScale.config.likelihoodLabels,
+                          LIKELIHOOD_LABELS,
+                        )}
                       </dd>
                     </div>
                     <div>
@@ -1271,7 +1418,11 @@ export function RiskAssessmentView({
                         I{selectedRisk.impact} / 5
                       </dd>
                       <dd className="text-[11px] text-[#6C7B74]">
-                        {IMPACT_SHORT[selectedRisk.impact] ?? ''}
+                        {getShortScaleLabel(
+                          selectedRisk.impact,
+                          resolvedScale.config.impactLabels,
+                          IMPACT_LABELS,
+                        )}
                       </dd>
                     </div>
                     <div>

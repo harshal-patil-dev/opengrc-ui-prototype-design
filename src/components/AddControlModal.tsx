@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import type {
   ControlEffectiveness,
@@ -27,6 +27,7 @@ interface AddControlModalProps {
   nextSequenceNumber: number;
   availableProjects: ProjectItem[];
   existingCodes: string[];
+  ownerOptions?: string[];
   onClose: () => void;
   onSaveControl: (control: ControlItem, mode: 'create' | 'edit') => void;
 }
@@ -46,9 +47,22 @@ export function AddControlModal({
   nextSequenceNumber,
   availableProjects,
   existingCodes,
+  ownerOptions: ownerOptionsProp,
   onClose,
   onSaveControl,
 }: AddControlModalProps) {
+  const effectiveOwners = useMemo(() => {
+    const base =
+      ownerOptionsProp && ownerOptionsProp.length > 0
+        ? ownerOptionsProp
+        : Array.from(CONTROL_OWNERS);
+    const merged = new Set(base);
+    if (mode === 'edit' && initialControl?.owner) {
+      merged.add(initialControl.owner);
+    }
+    return Array.from(merged);
+  }, [initialControl?.owner, mode, ownerOptionsProp]);
+
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -56,7 +70,7 @@ export function AddControlModal({
   const [selectedFrameworks, setSelectedFrameworks] = useState<string[]>(['SOC 2']);
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
   const [controlType, setControlType] = useState<ControlType>('Preventive');
-  const [owner, setOwner] = useState<string>(CONTROL_OWNERS[0]);
+  const [owner, setOwner] = useState<string>(effectiveOwners[0] ?? CONTROL_OWNERS[0]);
   const [frequency, setFrequency] = useState<ControlFrequency>('Quarterly');
   const [effectiveness, setEffectiveness] =
     useState<ControlEffectiveness>('Pending Review');
@@ -97,13 +111,13 @@ export function AddControlModal({
       setSelectedFrameworks(['SOC 2']);
       setSelectedProjectIds(availableProjects[0] ? [availableProjects[0].id] : []);
       setControlType('Preventive');
-      setOwner(CONTROL_OWNERS[0]);
+      setOwner(effectiveOwners[0] ?? CONTROL_OWNERS[0]);
       setFrequency('Quarterly');
       setEffectiveness('Pending Review');
       setLastTested(PROTOTYPE_TODAY_ISO);
     }
     setErrors({});
-  }, [availableProjects, initialControl, mode]);
+  }, [availableProjects, effectiveOwners, initialControl, mode]);
 
   useEffect(() => {
     if (isOpen) {
@@ -251,7 +265,7 @@ export function AddControlModal({
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="relative z-10 flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
+        className="relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E5EAE7] px-5 py-4 sm:px-6">
           <div>
@@ -443,7 +457,7 @@ export function AddControlModal({
                 onChange={(e) => setOwner(e.target.value)}
                 className={SELECT_CLASS}
               >
-                {CONTROL_OWNERS.map((item) => (
+                {effectiveOwners.map((item) => (
                   <option key={item} value={item}>
                     {item}
                   </option>

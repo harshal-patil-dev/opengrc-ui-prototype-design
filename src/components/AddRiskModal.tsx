@@ -1,13 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
-import type { ProjectItem, RiskItem, RiskSeverity, TreatmentStatus } from '../types/grc';
+import type {
+  ControlItem,
+  ProjectItem,
+  ProjectTypeConfig,
+  RiskItem,
+  RiskScaleConfig,
+  RiskSeverity,
+  TreatmentStatus,
+} from '../types/grc';
 import {
+  DEFAULT_RISK_SCALE_CONFIG,
   IMPACT_LABELS,
   LIKELIHOOD_LABELS,
   RISK_CATEGORIES,
   RISK_OWNERS,
   calculateRiskScore,
+  formatScaleOptionLabel,
   getRiskSeverityFromScore,
+  resolveRiskScaleForProject,
 } from '../utils/risk';
 import {
   FormField,
@@ -23,10 +34,13 @@ interface AddRiskModalProps {
   onCreateRisk: (risk: RiskItem) => void;
   nextSequenceNumber: number;
   availableProjects: ProjectItem[];
+  availableControls?: ControlItem[];
+  ownerOptions?: string[];
+  riskScaleConfig?: RiskScaleConfig;
+  projectTypes?: ProjectTypeConfig[];
 }
 
 const DEFAULT_DUE_DATE = '2027-02-20';
-const DEFAULT_CONTROL = 'AC-04';
 
 const SEVERITY_TONE: Record<RiskSeverity, BadgeTone> = {
   High: 'danger',
@@ -37,6 +51,7 @@ const SEVERITY_TONE: Record<RiskSeverity, BadgeTone> = {
 interface FormErrors {
   title?: string;
   projectId?: string;
+  linkedControl?: string;
   dueDate?: string;
 }
 
@@ -46,48 +61,91 @@ export function AddRiskModal({
   onCreateRisk,
   nextSequenceNumber,
   availableProjects,
+  availableControls = [],
+  ownerOptions: ownerOptionsProp,
+  riskScaleConfig = DEFAULT_RISK_SCALE_CONFIG,
+  projectTypes,
 }: AddRiskModalProps) {
+  const effectiveOwners = useMemo(
+    () =>
+      ownerOptionsProp && ownerOptionsProp.length > 0
+        ? ownerOptionsProp
+        : Array.from(RISK_OWNERS),
+    [ownerOptionsProp],
+  );
   const defaultProjectId = availableProjects[0]?.id ?? '';
+  const defaultControlCode = availableControls[0]?.code ?? '';
 
   const [title, setTitle] = useState('');
   const [projectId, setProjectId] = useState(defaultProjectId);
   const [category, setCategory] = useState<string>(RISK_CATEGORIES[0]);
-  const [owner, setOwner] = useState<string>(RISK_OWNERS[0]);
+  const [owner, setOwner] = useState<string>(effectiveOwners[0] ?? RISK_OWNERS[0]);
   const [likelihood, setLikelihood] = useState<number>(3);
   const [impact, setImpact] = useState<number>(3);
   const [treatment, setTreatment] = useState<TreatmentStatus>('In Progress');
   const [dueDate, setDueDate] = useState(DEFAULT_DUE_DATE);
-  const [linkedControl, setLinkedControl] = useState(DEFAULT_CONTROL);
+  const [linkedControl, setLinkedControl] = useState(defaultControlCode);
   const [mitigation, setMitigation] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
 
+  const controlsForSelectedProject = useMemo(() => {
+    if (!projectId) return availableControls;
+    const projectMatches = availableControls.filter((c) =>
+      c.projectIds.includes(projectId),
+    );
+    return projectMatches.length > 0 ? projectMatches : availableControls;
+  }, [availableControls, projectId]);
+
   const resetForm = useCallback(() => {
+    const firstProjId = availableProjects[0]?.id ?? '';
+    const firstProjControls = firstProjId
+      ? availableControls.filter((c) => c.projectIds.includes(firstProjId))
+      : availableControls;
+    const initialControlList =
+      firstProjControls.length > 0 ? firstProjControls : availableControls;
     setTitle('');
-    setProjectId(availableProjects[0]?.id ?? '');
+    setProjectId(firstProjId);
     setCategory(RISK_CATEGORIES[0]);
-    setOwner(RISK_OWNERS[0]);
+    setOwner(effectiveOwners[0] ?? RISK_OWNERS[0]);
     setLikelihood(3);
     setImpact(3);
     setTreatment('In Progress');
     setDueDate(DEFAULT_DUE_DATE);
-    setLinkedControl(DEFAULT_CONTROL);
+    setLinkedControl(initialControlList[0]?.code ?? '');
     setMitigation('');
     setErrors({});
-  }, [availableProjects]);
+  }, [availableControls, availableProjects, effectiveOwners]);
 
   const handleClose = useCallback(() => {
     resetForm();
     onClose();
   }, [onClose, resetForm]);
 
-  // Reset draft values whenever the modal closes or the role's project scope changes
+  // Reset draft values whenever the modal closes or the role's project/control scope changes
   useEffect(() => {
     if (!isOpen) {
       resetForm();
-    } else if (!availableProjects.some((p) => p.id === projectId)) {
+      return;
+    }
+    if (!availableProjects.some((p) => p.id === projectId)) {
       setProjectId(availableProjects[0]?.id ?? '');
     }
-  }, [availableProjects, isOpen, projectId, resetForm]);
+    if (
+      controlsForSelectedProject.length > 0 &&
+      !controlsForSelectedProject.some((c) => c.code === linkedControl)
+    ) {
+      setLinkedControl(controlsForSelectedProject[0].code);
+    } else if (controlsForSelectedProject.length === 0 && linkedControl) {
+      setLinkedControl('');
+    }
+  }, [
+    availableProjects,
+    controlsForSelectedProject,
+    isOpen,
+    linkedControl,
+    projectId,
+    resetForm,
+  ]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -98,13 +156,24 @@ export function AddRiskModal({
     return () => window.removeEventListener('keydown', handleEsc);
   }, [isOpen, handleClose]);
 
+  const selectedProject = useMemo(
+    () => availableProjects.find((p) => p.id === projectId),
+    [availableProjects, projectId],
+  );
+  const resolvedScale = useMemo(
+    () =>
+      resolveRiskScaleForProject(selectedProject, projectTypes, riskScaleConfig),
+    [projectTypes, riskScaleConfig, selectedProject],
+  );
+  const effectiveScale = resolvedScale.config;
+
   const computedScore = useMemo(
     () => calculateRiskScore(likelihood, impact),
     [likelihood, impact],
   );
   const computedSeverity = useMemo(
-    () => getRiskSeverityFromScore(computedScore),
-    [computedScore],
+    () => getRiskSeverityFromScore(computedScore, effectiveScale),
+    [computedScore, effectiveScale],
   );
 
   if (!isOpen) return null;
@@ -118,6 +187,12 @@ export function AddRiskModal({
     }
     if (!projectId || !availableProjects.some((p) => p.id === projectId)) {
       nextErrors.projectId = 'Select an assigned project for this risk.';
+    }
+    if (
+      availableControls.length > 0 &&
+      !availableControls.some((c) => c.code === linkedControl)
+    ) {
+      nextErrors.linkedControl = 'Select a valid control from your visible scope.';
     }
     if (!dueDate.trim()) {
       nextErrors.dueDate = 'Target due date is required.';
@@ -139,7 +214,7 @@ export function AddRiskModal({
       impact,
       treatment,
       dueDate: dueDate.trim(),
-      linkedControl: linkedControl.trim() || DEFAULT_CONTROL,
+      linkedControl: linkedControl.trim() || 'Unassigned',
       mitigation:
         mitigation.trim() ||
         'Initial triage logged; awaiting control owner mitigation plan.',
@@ -167,7 +242,7 @@ export function AddRiskModal({
       <form
         noValidate
         onSubmit={handleSubmit}
-        className="relative z-10 flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
+        className="relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E5EAE7] px-5 py-4 sm:px-6">
           <div>
@@ -255,7 +330,7 @@ export function AddRiskModal({
                 onChange={(e) => setOwner(e.target.value)}
                 className={SELECT_CLASS}
               >
-                {RISK_OWNERS.map((person) => (
+                {effectiveOwners.map((person) => (
                   <option key={person} value={person}>
                     {person}
                   </option>
@@ -290,7 +365,11 @@ export function AddRiskModal({
                 >
                   {[1, 2, 3, 4, 5].map((value) => (
                     <option key={value} value={value}>
-                      {LIKELIHOOD_LABELS[value]}
+                      {formatScaleOptionLabel(
+                        value,
+                        effectiveScale.likelihoodLabels,
+                        LIKELIHOOD_LABELS,
+                      )}
                     </option>
                   ))}
                 </select>
@@ -305,14 +384,23 @@ export function AddRiskModal({
                 >
                   {[1, 2, 3, 4, 5].map((value) => (
                     <option key={value} value={value}>
-                      {IMPACT_LABELS[value]}
+                      {formatScaleOptionLabel(
+                        value,
+                        effectiveScale.impactLabels,
+                        IMPACT_LABELS,
+                      )}
                     </option>
                   ))}
                 </select>
               </FormField>
             </div>
             <p className="mt-2 text-[11px] text-[#6C7B74]">
-              Thresholds: High 15–25 · Medium 9–14 · Low 1–8 (aligned with Risk Assessment matrix).
+              Thresholds: High {effectiveScale.highThreshold}–25 · Medium{' '}
+              {effectiveScale.mediumThreshold}–{effectiveScale.highThreshold - 1} · Low 1–
+              {effectiveScale.mediumThreshold - 1}{' '}
+              {resolvedScale.source === 'project-type'
+                ? `(${resolvedScale.projectTypeName} project-type override)`
+                : '(global default scale)'}.
             </p>
           </div>
 
@@ -331,14 +419,32 @@ export function AddRiskModal({
               </select>
             </FormField>
 
-            <FormField id="risk-control" label="Linked control">
-              <input
+            <FormField
+              id="risk-control"
+              label="Linked control"
+              error={errors.linkedControl}
+            >
+              <select
                 id="risk-control"
-                type="text"
                 value={linkedControl}
-                onChange={(e) => setLinkedControl(e.target.value)}
-                className={`${INPUT_CLASS} font-mono`}
-              />
+                onChange={(e) => {
+                  setLinkedControl(e.target.value);
+                  if (errors.linkedControl) {
+                    setErrors((prev) => ({ ...prev, linkedControl: undefined }));
+                  }
+                }}
+                className={SELECT_CLASS}
+              >
+                {controlsForSelectedProject.length === 0 ? (
+                  <option value="">No controls in scope</option>
+                ) : (
+                  controlsForSelectedProject.map((control) => (
+                    <option key={control.id} value={control.code}>
+                      {control.code} · {control.name}
+                    </option>
+                  ))
+                )}
+              </select>
             </FormField>
 
             <FormField

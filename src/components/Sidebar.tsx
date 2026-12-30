@@ -10,6 +10,8 @@ import {
   FlaskConical,
   FolderKanban,
   LayoutDashboard,
+  LayoutGrid,
+  ListChecks,
   LogOut,
   Search,
   Settings2,
@@ -27,17 +29,20 @@ import { BrandLogo } from './BrandLogo';
 
 const NAV_ICON_MAP: Record<NavItemId, LucideIcon> = {
   dashboard: LayoutDashboard,
+  'my-work': ListChecks,
   projects: FolderKanban,
   'my-tasks': CheckSquare,
   'risk-register': ShieldAlert,
   'risk-assessment': ClipboardCheck,
   controls: ShieldCheck,
+  rcm: LayoutGrid,
   'control-testing': FlaskConical,
   evidence: FileCheck2,
   'issues-actions': AlertCircle,
   'reports-analytics': BarChart3,
   'team-management': Users,
   'project-settings': Settings2,
+  search: Search,
 };
 
 interface SidebarProps {
@@ -170,9 +175,11 @@ export function Sidebar({
       >
         <button
           type="button"
-          onClick={() => handleSelect('dashboard')}
+          onClick={() =>
+            handleSelect(roleConfig.navigation[0]?.id ?? 'dashboard')
+          }
           className="flex items-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#118253]"
-          aria-label="OpenGRC Dashboard home"
+          aria-label="OpenGRC home"
         >
           <BrandLogo compact={compact} />
         </button>
@@ -198,14 +205,14 @@ export function Sidebar({
             onMouseEnter={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               setTooltip({
-                label: 'Search navigation',
+                label: 'Filter menu',
                 section: 'Expand sidebar',
                 top: rect.top + rect.height / 2,
               });
             }}
             onMouseLeave={() => setTooltip(null)}
             className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-[#F4F6F5] text-[#5C6B64] transition-colors hover:bg-[#EBF4EF] hover:text-[#118253] focus-visible:outline-2 focus-visible:outline-[#118253]"
-            aria-label="Expand sidebar and search navigation"
+            aria-label="Expand sidebar and filter menu"
           >
             <Search className="h-[18px] w-[18px]" strokeWidth={1.9} />
           </button>
@@ -221,8 +228,8 @@ export function Sidebar({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search"
-              aria-label="Filter navigation items"
+              placeholder="Filter menu"
+              aria-label="Filter navigation menu"
               className="h-10 w-full rounded-xl border border-[#E7ECE9] bg-[#F6F8F7] pl-9 pr-8 text-[13.5px] text-[#141F1A] placeholder-[#788780] transition-colors focus:border-[#118253]/45 focus:bg-white focus:outline-none"
             />
             {searchQuery && (
@@ -420,7 +427,7 @@ export function Sidebar({
     <>
       {/* Desktop persistent floating rounded sidebar */}
       <aside
-        className={`sticky top-4 hidden h-[calc(100vh-2rem)] shrink-0 rounded-2xl border border-[#E5EAE7] bg-white shadow-[var(--shadow-panel)] transition-[width] duration-200 ease-out lg:flex lg:flex-col ${
+        className={`sticky top-4 hidden h-[min(calc(100dvh-2rem),780px)] shrink-0 rounded-2xl border border-[#E5EAE7] bg-white shadow-[var(--shadow-panel)] transition-[width] duration-200 ease-out lg:flex lg:flex-col xl:h-[calc(100dvh-2rem)] ${
           isCollapsed ? 'w-[76px]' : 'w-[264px]'
         }`}
       >

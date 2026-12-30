@@ -19,7 +19,9 @@ import type {
   EvidenceStatus,
   NavItemId,
   ProjectItem,
+  ProjectTypeConfig,
   RiskItem,
+  RiskScaleConfig,
   RiskSeverity,
 } from '../types/grc';
 import {
@@ -27,7 +29,13 @@ import {
   CONTROL_FREQUENCIES,
   parseControlFrameworks,
 } from '../utils/control';
-import { formatShortDate } from '../utils/risk';
+import {
+  DEFAULT_RISK_SCALE_CONFIG,
+  calculateRiskScore,
+  formatShortDate,
+  getRiskSeverityFromScore,
+  resolveRiskScaleForProject,
+} from '../utils/risk';
 import { EmptyState, StatusBadge } from './ui/DesignSystem';
 import type { BadgeTone } from './ui/DesignSystem';
 import {
@@ -44,6 +52,8 @@ interface ControlsViewProps {
   projects: ProjectItem[];
   projectNameById: Map<string, string>;
   risks: RiskItem[];
+  projectTypes?: ProjectTypeConfig[];
+  riskScaleConfig?: RiskScaleConfig;
   allowedViewIds: Set<NavItemId>;
   scopeLabel?: string;
   canManageControls: boolean;
@@ -107,6 +117,8 @@ export function ControlsView({
   projects,
   projectNameById,
   risks,
+  projectTypes,
+  riskScaleConfig = DEFAULT_RISK_SCALE_CONFIG,
   allowedViewIds,
   scopeLabel,
   canManageControls,
@@ -116,6 +128,13 @@ export function ControlsView({
   onEditControl,
   onUpdateEffectiveness,
 }: ControlsViewProps) {
+  const scaleByProjectId = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof resolveRiskScaleForProject>>();
+    for (const p of projects) {
+      map.set(p.id, resolveRiskScaleForProject(p, projectTypes, riskScaleConfig));
+    }
+    return map;
+  }, [projectTypes, projects, riskScaleConfig]);
   const [query, setQuery] = useState('');
   const [projectFilter, setProjectFilter] = useState<string>('All');
   const [domainFilter, setDomainFilter] = useState<string>('All');
@@ -873,7 +892,7 @@ export function ControlsView({
               onClick={() => setSelectedControlId(null)}
               aria-label="Close control details backdrop"
             />
-            <div className="relative z-10 flex max-h-[90vh] w-full max-w-[600px] flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
+            <div className="relative z-10 flex max-h-[90dvh] w-full max-w-[600px] flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
               {/* Fixed Header */}
               <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E5EAE7] px-5 py-4 sm:px-6">
                 <div className="min-w-0">
@@ -1076,26 +1095,32 @@ export function ControlsView({
                       </p>
                     ) : (
                       <div className="mt-1.5 divide-y divide-[#EEF2F0] rounded-xl border border-[#E5EAE7] bg-white">
-                        {linkedRisks.map((risk) => (
-                          <div
-                            key={risk.id}
-                            className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[12.5px]"
-                          >
-                            <div className="min-w-0">
-                              <span className="font-mono text-[11.5px] font-semibold text-[#118253]">
-                                {risk.id}
-                              </span>
-                              <p className="truncate font-medium text-[#141F1A]">
-                                {risk.title}
-                              </p>
+                        {linkedRisks.map((risk) => {
+                          const resolvedSeverity = getRiskSeverityFromScore(
+                            calculateRiskScore(risk.likelihood, risk.impact),
+                            scaleByProjectId.get(risk.projectId)?.config ?? riskScaleConfig,
+                          );
+                          return (
+                            <div
+                              key={risk.id}
+                              className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[12.5px]"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-mono text-[11.5px] font-semibold text-[#118253]">
+                                  {risk.id}
+                                </span>
+                                <p className="truncate font-medium text-[#141F1A]">
+                                  {risk.title}
+                                </p>
+                              </div>
+                              <StatusBadge
+                                label={resolvedSeverity}
+                                tone={RISK_SEVERITY_TONE[resolvedSeverity]}
+                                className="shrink-0 px-2 py-0 text-[11px] leading-[18px]"
+                              />
                             </div>
-                            <StatusBadge
-                              label={risk.severity}
-                              tone={RISK_SEVERITY_TONE[risk.severity]}
-                              className="shrink-0 px-2 py-0 text-[11px] leading-[18px]"
-                            />
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>

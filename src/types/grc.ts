@@ -7,17 +7,20 @@ export type PreviewRole =
 
 export type NavItemId =
   | 'dashboard'
+  | 'my-work'
   | 'projects'
   | 'my-tasks'
   | 'risk-register'
   | 'risk-assessment'
   | 'controls'
+  | 'rcm'
   | 'control-testing'
   | 'evidence'
   | 'issues-actions'
   | 'reports-analytics'
   | 'team-management'
-  | 'project-settings';
+  | 'project-settings'
+  | 'search';
 
 export type NavSectionId = 'workspace' | 'administration';
 
@@ -39,6 +42,12 @@ export const NAV_ITEMS: NavItemConfig[] = [
     label: 'Dashboard',
     section: 'workspace',
     description: 'Executive governance overview and risk posture metrics',
+  },
+  {
+    id: 'my-work',
+    label: 'My Work',
+    section: 'workspace',
+    description: 'Assigned control tests, pending reviews, and open review notes',
   },
   {
     id: 'projects',
@@ -69,6 +78,12 @@ export const NAV_ITEMS: NavItemConfig[] = [
     label: 'Controls',
     section: 'workspace',
     description: 'Mapped security, privacy, and financial governance control library',
+  },
+  {
+    id: 'rcm',
+    label: 'Risk Control Matrix',
+    section: 'workspace',
+    description: 'Cross-reference risks against mapped controls, ratings, and coverage gaps',
   },
   {
     id: 'control-testing',
@@ -106,6 +121,12 @@ export const NAV_ITEMS: NavItemConfig[] = [
     section: 'administration',
     description: 'Configure audit frameworks, workflow templates, and SLA thresholds',
   },
+  {
+    id: 'search',
+    label: 'Global Search',
+    section: 'workspace',
+    description: 'Search across your accessible workspace records',
+  },
 ];
 
 export type RiskSeverity = 'High' | 'Medium' | 'Low';
@@ -124,13 +145,14 @@ export interface RiskItem {
   dueDate: string;
   mitigation: string;
   linkedControl: string;
+  objectiveId?: string;
 }
 
 export interface ProjectItem {
   id: string;
   name: string;
   framework: string;
-  type: 'Audit Readiness' | 'Continuous Monitoring' | 'Vendor Review' | 'Regulatory';
+  type: string;
   owner: string;
   progress: number;
   status: 'Active' | 'In Review' | 'Completed';
@@ -146,6 +168,26 @@ export interface ProjectItem {
     evidence: number;
     openIssues: number;
   };
+}
+
+export type ObjectiveStatus =
+  | 'Not Started'
+  | 'In Progress'
+  | 'Completed'
+  | 'At Risk';
+
+export interface ProjectObjectiveItem {
+  id: string;
+  projectId: string;
+  title: string;
+  description?: string;
+  owner: string;
+  status: ObjectiveStatus;
+  progress: number; // 0–100
+  targetDate: string;
+  deleted?: boolean;
+  deletedAt?: string;
+  deletedBy?: string;
 }
 
 export type ControlEffectiveness =
@@ -176,6 +218,7 @@ export interface ControlItem {
   frequency: ControlFrequency;
   effectiveness: ControlEffectiveness;
   lastTested: string;
+  objectiveIds?: string[];
 }
 
 export type ControlTestResult =
@@ -184,6 +227,16 @@ export type ControlTestResult =
   | 'Partial'
   | 'In Review'
   | 'Not Tested';
+
+export type ControlTestReviewNoteStatus = 'Open' | 'Resolved';
+
+export interface ControlTestReviewNote {
+  id: string;
+  author: string;
+  date: string;
+  body: string;
+  status: ControlTestReviewNoteStatus;
+}
 
 export interface ControlTestItem {
   id: string;
@@ -203,6 +256,7 @@ export interface ControlTestItem {
   notes?: string;
   exceptionSummary?: string;
   evidenceIds: string[];
+  reviewNotes?: ControlTestReviewNote[];
 }
 
 export type EvidenceArtifactType =
@@ -254,25 +308,62 @@ export interface AssignedTaskItem {
   status: 'Pending' | 'In Progress' | 'Under Review' | 'Submitted';
 }
 
+export type IssuePriority = 'High' | 'Medium' | 'Low';
+export type IssueStatus = 'Open' | 'Overdue' | 'Resolved';
+
 export interface IssueActionItem {
   id: string;
   title: string;
   source: string;
+  projectId: string;
+  controlId?: string;
+  controlCode?: string;
+  linkedRecordId?: string;
   owner: string;
-  priority: 'High' | 'Medium' | 'Low';
-  status: 'Open' | 'Overdue' | 'Resolved';
+  priority: IssuePriority;
+  status: IssueStatus;
   dueDate: string;
+  observation?: string;
+  resolutionNote?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  resolvedDate?: string;
+  reviewedBy?: string;
+  reviewedDate?: string;
 }
+
+export type TeamMemberRole =
+  | 'Admin'
+  | 'Project Manager'
+  | 'Auditor'
+  | 'Viewer'
+  | 'Business User';
+
+export type TeamMemberStatus =
+  | 'Active'
+  | 'Pending Invitation'
+  | 'Deactivated';
 
 export interface TeamMemberItem {
   id: string;
   name: string;
   initials: string;
   email: string;
-  role: 'Administrator' | 'GRC Manager' | 'Control Owner' | 'Auditor';
+  role: TeamMemberRole;
   department: string;
   assignedItems: number;
-  status: 'Active' | 'Invited';
+  assignedProjectIds: string[];
+  status: TeamMemberStatus;
+  invitedDate?: string;
+  lastActiveDate?: string;
+  notes?: string;
+}
+
+export interface RiskScaleOverride {
+  likelihoodLabels: Record<number, string>;
+  impactLabels: Record<number, string>;
+  mediumThreshold: number;
+  highThreshold: number;
 }
 
 export interface ProjectTypeConfig {
@@ -282,4 +373,58 @@ export interface ProjectTypeConfig {
   slaDays: number;
   requireEvidence: boolean;
   activeProjects: number;
+  description?: string;
+  archived?: boolean;
+  riskScaleOverride?: RiskScaleOverride;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface RiskScaleConfig {
+  likelihoodLabels: Record<number, string>;
+  impactLabels: Record<number, string>;
+  mediumThreshold: number; // score >= mediumThreshold and < highThreshold => Medium
+  highThreshold: number; // score >= highThreshold => High
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export type CustomFieldEntity = 'Project' | 'Risk' | 'Control';
+export type CustomFieldType = 'Text' | 'Number' | 'Select' | 'Date' | 'Boolean';
+
+export interface CustomFieldConfig {
+  id: string;
+  entity: CustomFieldEntity;
+  name: string;
+  type: CustomFieldType;
+  required: boolean;
+  options?: string[];
+  description?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface WorkspaceSettings {
+  digestEnabled: boolean;
+  digestDay: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday';
+  digestTime: string;
+  autoEscalation: boolean;
+  escalationThresholdHours: number;
+  escalationMinSeverity: 'High' | 'Medium';
+  defaultReviewCycle: 'Quarterly' | 'Semi-Annual' | 'Annual';
+  organizationName: string;
+  primaryComplianceContact: string;
+  dataRetentionNote: string;
+  aiHumanReviewRequired: boolean;
+  aiDraftApprovalRequired: boolean;
+  aiDraftScope: 'Disabled' | 'Draft Summaries Only' | 'Drafts + Control Mappings';
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface SettingsAuditEntry {
+  section: string;
+  summary: string;
+  updatedAt: string;
+  updatedBy: string;
 }

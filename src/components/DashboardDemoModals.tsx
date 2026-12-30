@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { INITIAL_TEAM } from '../data/mockData';
-import type { ControlItem, ProjectItem } from '../types/grc';
+import type {
+  ControlItem,
+  CustomFieldConfig,
+  ProjectItem,
+  ProjectTypeConfig,
+} from '../types/grc';
 import { FormField, INPUT_CLASS, SELECT_CLASS } from './ui/DesignSystem';
 
-const PROJECT_OWNERS = Array.from(
-  new Set(INITIAL_TEAM.filter((m) => m.role !== 'Auditor').map((m) => m.name)),
+const DEFAULT_PROJECT_OWNERS = Array.from(
+  new Set(INITIAL_TEAM.filter((m) => m.role !== 'Auditor' && m.status === 'Active').map((m) => m.name)),
 );
 
 const PROJECT_FRAMEWORKS = [
@@ -16,7 +21,7 @@ const PROJECT_FRAMEWORKS = [
   'TPRM Standard',
 ];
 
-const PROJECT_TYPES: ProjectItem['type'][] = [
+const DEFAULT_PROJECT_TYPES: ProjectItem['type'][] = [
   'Audit Readiness',
   'Continuous Monitoring',
   'Vendor Review',
@@ -34,6 +39,9 @@ interface CreateProjectDemoModalProps {
   mode?: 'create' | 'edit';
   initialProject?: ProjectItem | null;
   nextSequenceNumber?: number;
+  projectTypeConfigs?: ProjectTypeConfig[];
+  ownerOptions?: string[];
+  customFields?: CustomFieldConfig[];
   onClose: () => void;
   onSaveProject: (project: ProjectItem, mode: 'create' | 'edit') => void;
 }
@@ -43,15 +51,34 @@ export function CreateProjectDemoModal({
   mode = 'create',
   initialProject = null,
   nextSequenceNumber = 206,
+  projectTypeConfigs,
+  ownerOptions: ownerOptionsProp,
+  customFields,
   onClose,
   onSaveProject,
 }: CreateProjectDemoModalProps) {
   const isEdit = mode === 'edit' && Boolean(initialProject);
 
+  const availableProjectTypes = projectTypeConfigs
+    ? projectTypeConfigs
+        .filter((pt) => !pt.archived || (isEdit && initialProject?.type === pt.name))
+        .map((pt) => pt.name)
+    : DEFAULT_PROJECT_TYPES;
+
+  const typeOptions =
+    availableProjectTypes.length > 0 ? availableProjectTypes : DEFAULT_PROJECT_TYPES;
+
+  const baseOwners =
+    ownerOptionsProp && ownerOptionsProp.length > 0
+      ? ownerOptionsProp
+      : DEFAULT_PROJECT_OWNERS;
+
   const [name, setName] = useState('');
   const [framework, setFramework] = useState('SOC 2');
-  const [projectType, setProjectType] = useState<ProjectItem['type']>('Audit Readiness');
-  const [owner, setOwner] = useState(PROJECT_OWNERS[0] ?? 'Elena Vance');
+  const [projectType, setProjectType] = useState<ProjectItem['type']>(
+    typeOptions[0] ?? 'Audit Readiness',
+  );
+  const [owner, setOwner] = useState(baseOwners[0] ?? 'Elena Vance');
   const [status, setStatus] = useState<ProjectItem['status']>('Active');
   const [progress, setProgress] = useState(0);
   const [startDate, setStartDate] = useState('2027-01-05');
@@ -73,9 +100,11 @@ export function CreateProjectDemoModal({
       setDescription(initialProject.description ?? '');
     } else {
       setName('');
-      setFramework('SOC 2');
-      setProjectType('Audit Readiness');
-      setOwner(PROJECT_OWNERS[0] ?? 'Elena Vance');
+      const firstType = typeOptions[0] ?? 'Audit Readiness';
+      const matchingConfig = projectTypeConfigs?.find((pt) => pt.name === firstType);
+      setProjectType(firstType);
+      setFramework(matchingConfig?.defaultFramework ?? 'SOC 2');
+      setOwner(baseOwners[0] ?? 'Elena Vance');
       setStatus('Active');
       setProgress(0);
       setStartDate('2027-01-05');
@@ -96,9 +125,21 @@ export function CreateProjectDemoModal({
 
   if (!isOpen) return null;
 
-  const ownerOptions = PROJECT_OWNERS.includes(owner)
-    ? PROJECT_OWNERS
-    : [owner, ...PROJECT_OWNERS];
+  const ownerOptions = baseOwners.includes(owner)
+    ? baseOwners
+    : [owner, ...baseOwners];
+
+  const mergedFrameworks = PROJECT_FRAMEWORKS.includes(framework)
+    ? PROJECT_FRAMEWORKS
+    : [framework, ...PROJECT_FRAMEWORKS];
+
+  const mergedTypes = typeOptions.includes(projectType)
+    ? typeOptions
+    : [projectType, ...typeOptions];
+
+  const projectCustomFields = (customFields ?? []).filter(
+    (f) => f.entity === 'Project',
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -176,7 +217,7 @@ export function CreateProjectDemoModal({
 
       <form
         onSubmit={handleSubmit}
-        className="relative z-10 flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
+        className="relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E5EAE7] px-5 py-4 sm:px-6">
           <div>
@@ -222,10 +263,21 @@ export function CreateProjectDemoModal({
               <select
                 id="proj-type"
                 value={projectType}
-                onChange={(e) => setProjectType(e.target.value as ProjectItem['type'])}
+                onChange={(e) => {
+                  const nextType = e.target.value as ProjectItem['type'];
+                  setProjectType(nextType);
+                  if (!isEdit) {
+                    const matched = projectTypeConfigs?.find(
+                      (pt) => pt.name === nextType,
+                    );
+                    if (matched?.defaultFramework) {
+                      setFramework(matched.defaultFramework);
+                    }
+                  }
+                }}
                 className={SELECT_CLASS}
               >
-                {PROJECT_TYPES.map((t) => (
+                {mergedTypes.map((t) => (
                   <option key={t} value={t}>
                     {t}
                   </option>
@@ -240,7 +292,7 @@ export function CreateProjectDemoModal({
                 onChange={(e) => setFramework(e.target.value)}
                 className={SELECT_CLASS}
               >
-                {PROJECT_FRAMEWORKS.map((fw) => (
+                {mergedFrameworks.map((fw) => (
                   <option key={fw} value={fw}>
                     {fw}
                   </option>
@@ -248,6 +300,14 @@ export function CreateProjectDemoModal({
               </select>
             </FormField>
           </div>
+          {projectCustomFields.length > 0 && (
+            <p className="rounded-xl border border-[#E5EAE7] bg-[#F8FAF9] px-3 py-2 text-[11.5px] text-[#52615A]">
+              Active project custom fields configured in Settings:{' '}
+              <span className="font-medium text-[#141F1A]">
+                {projectCustomFields.map((f) => f.name).join(', ')}
+              </span>
+            </p>
+          )}
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <FormField id="proj-owner" label="Project owner">
@@ -467,7 +527,7 @@ export function RecordFindingDemoModal({
 
       <form
         onSubmit={handleSubmit}
-        className="relative z-10 flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
+        className="relative z-10 flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E5EAE7] px-5 py-4 sm:px-6">
           <div>

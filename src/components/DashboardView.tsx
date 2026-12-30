@@ -16,6 +16,7 @@ import type {
   NavItemId,
   ProjectItem,
   RiskItem,
+  TeamMemberItem,
 } from '../types/grc';
 import { StatusBadge, SummaryCard } from './ui/DesignSystem';
 
@@ -25,6 +26,8 @@ interface DashboardViewProps {
   risks: RiskItem[];
   controls?: ControlItem[];
   issues?: IssueActionItem[];
+  teamMembers?: TeamMemberItem[];
+  memberAssignedCounts?: Map<string, number>;
   onOpenAddRisk: () => void;
   onNavigate: (view: NavItemId) => void;
 }
@@ -69,6 +72,8 @@ export function DashboardView({
   risks,
   controls = INITIAL_CONTROLS,
   issues = INITIAL_ISSUES,
+  teamMembers,
+  memberAssignedCounts,
   onOpenAddRisk,
   onNavigate,
 }: DashboardViewProps) {
@@ -870,39 +875,70 @@ export function DashboardView({
               Manage
             </button>
           </div>
-          {roleConfig.primaryListItems.length === 0 ? (
-            <CardEmptyState message="No active governance owners to display." />
-          ) : (
-            <ul className="divide-y divide-[#EEF2F0]">
-              {roleConfig.primaryListItems.map((member) => (
-                <li key={member.id}>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate(member.targetView)}
-                    className="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-2.5 rounded-xl px-2 py-2 text-left transition-colors hover:bg-[#F7FAF8] focus-visible:outline-2 focus-visible:outline-[#118253]"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <div
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#DCF2E5] text-[10.5px] font-bold text-[#0C6842]"
-                        aria-hidden="true"
-                      >
-                        {member.code}
+          {(() => {
+            const liveTeamItems =
+              teamMembers && roleConfig.id === 'admin'
+                ? teamMembers
+                    .filter((m) => m.status === 'Active')
+                    .slice(0, 4)
+                    .map((m) => {
+                      const count = memberAssignedCounts?.get(m.id) ?? m.assignedItems;
+                      const tone =
+                        m.role === 'Admin'
+                          ? ('success' as const)
+                          : m.role === 'Project Manager'
+                          ? ('indigo' as const)
+                          : m.role === 'Auditor'
+                          ? ('info' as const)
+                          : m.role === 'Business User'
+                          ? ('warning' as const)
+                          : ('neutral' as const);
+                      return {
+                        id: m.id,
+                        code: m.initials,
+                        title: m.name,
+                        meta: `${m.department} · ${count} ${count === 1 ? 'item' : 'items'}`,
+                        status: m.role,
+                        tone,
+                        targetView: 'team-management' as NavItemId,
+                      };
+                    })
+                : roleConfig.primaryListItems;
+            if (liveTeamItems.length === 0) {
+              return <CardEmptyState message="No active governance owners to display." />;
+            }
+            return (
+              <ul className="divide-y divide-[#EEF2F0]">
+                {liveTeamItems.map((member) => (
+                  <li key={member.id}>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(member.targetView)}
+                      className="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-2.5 rounded-xl px-2 py-2 text-left transition-colors hover:bg-[#F7FAF8] focus-visible:outline-2 focus-visible:outline-[#118253]"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <div
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#DCF2E5] text-[10.5px] font-bold text-[#0C6842]"
+                          aria-hidden="true"
+                        >
+                          {member.code}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-medium text-[#141F1A]">
+                            {member.title}
+                          </p>
+                          <p className="truncate text-[11.5px] text-[#65756E]">
+                            {member.meta}
+                          </p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <p className="truncate text-[13px] font-medium text-[#141F1A]">
-                          {member.title}
-                        </p>
-                        <p className="truncate text-[11.5px] text-[#65756E]">
-                          {member.meta}
-                        </p>
-                      </div>
-                    </div>
-                    <StatusBadge label={member.status} tone={member.tone} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+                      <StatusBadge label={member.status} tone={member.tone} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            );
+          })()}
         </section>
 
         <section className={`min-w-0 md:col-span-2 xl:col-span-4 ${CARD_CLASS}`}>

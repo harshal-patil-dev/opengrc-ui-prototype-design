@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -12,7 +13,6 @@ import {
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { BrandLogo } from '../BrandLogo';
 
 /* -------------------------------------------------------------------------- */
 /*                               Status Badges                                */
@@ -166,6 +166,7 @@ export interface PageHeaderAction {
 interface PageHeaderProps {
   sectionLabel: string;
   title: string;
+  searchSlot?: React.ReactNode;
   primaryAction?: PageHeaderAction;
   menuItems?: ActionMenuItem[];
   profileSlot?: React.ReactNode;
@@ -175,6 +176,7 @@ interface PageHeaderProps {
 export function PageHeader({
   sectionLabel,
   title,
+  searchSlot,
   primaryAction,
   menuItems,
   profileSlot,
@@ -183,7 +185,7 @@ export function PageHeader({
   const PrimaryIcon = primaryAction?.icon;
 
   return (
-    <header className="sticky top-2.5 z-20 flex min-h-[56px] items-center justify-between gap-2 rounded-2xl border border-[#E5EAE7] bg-white px-3 py-2 shadow-[var(--shadow-panel)] sm:top-3 sm:min-h-[60px] sm:gap-3 sm:px-5 sm:py-2.5 lg:top-4">
+    <header className="sticky top-2.5 z-30 flex min-h-[54px] items-center justify-between gap-1.5 rounded-2xl border border-[#E5EAE7] bg-white px-2.5 py-2 shadow-[var(--shadow-panel)] sm:top-3 sm:min-h-[60px] sm:gap-3 sm:px-5 sm:py-2.5 lg:top-4">
       <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
         <button
           type="button"
@@ -194,12 +196,8 @@ export function PageHeader({
           <Menu className="h-[18px] w-[18px]" strokeWidth={1.9} />
         </button>
 
-        <div className="hidden shrink-0 sm:block lg:hidden">
-          <BrandLogo compact />
-        </div>
-
         <div className="min-w-0 flex-1">
-          <div className="hidden items-center gap-1.5 text-[11.5px] font-medium leading-none text-[#6C7B74] sm:flex">
+          <div className="hidden items-center gap-1.5 text-[11.5px] font-medium leading-none text-[#6C7B74] lg:flex">
             <span className="truncate whitespace-nowrap">
               {sectionLabel}
               <span className="mx-1.5 text-[#C5D0CA]" aria-hidden="true">
@@ -208,13 +206,15 @@ export function PageHeader({
               <span className="text-[#4F6058]">{title}</span>
             </span>
           </div>
-          <h1 className="truncate text-[17px] font-bold leading-tight tracking-[-0.02em] text-[#141F1A] sm:mt-0.5 sm:text-[19px]">
+          <h1 className="truncate text-[15px] font-bold leading-tight tracking-[-0.02em] text-[#141F1A] sm:text-[18.5px] lg:mt-0.5 lg:text-[19px]">
             {title}
           </h1>
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        {searchSlot}
+
         {primaryAction && (
           <>
             <button
@@ -331,13 +331,13 @@ export function FilterBar({
   resetLabel = 'Reset Filter',
 }: FilterBarProps) {
   return (
-    <div className="flex flex-wrap items-stretch overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-[var(--shadow-panel)]">
+    <div className="flex flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-[var(--shadow-panel)] sm:flex-row sm:flex-wrap sm:items-stretch">
       <div className="flex items-center gap-2 border-b border-[#EEF2F0] px-4 py-2.5 text-[13px] font-semibold text-[#2A3831] sm:border-b-0 sm:border-r">
         <Filter className="h-4 w-4 text-[#118253]" strokeWidth={2} aria-hidden="true" />
         <span className="whitespace-nowrap">Filter By</span>
       </div>
 
-      <div className="flex flex-1 flex-wrap items-center divide-y divide-[#EEF2F0] sm:divide-x sm:divide-y-0">
+      <div className="flex min-w-0 flex-1 flex-col divide-y divide-[#EEF2F0] sm:flex-row sm:flex-wrap sm:items-center sm:divide-x sm:divide-y-0">
         {children}
       </div>
 
@@ -374,7 +374,7 @@ export function FilterSelect({
   onChange,
 }: FilterSelectProps) {
   return (
-    <label className="relative flex min-w-[140px] flex-1 items-center sm:flex-initial">
+    <label className="relative flex min-w-0 flex-1 items-center sm:min-w-[140px] sm:flex-initial">
       <span className="sr-only">{label}</span>
       <select
         value={value}
@@ -400,15 +400,27 @@ interface FilterSearchInputProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  ariaLabel?: string;
+  className?: string;
+  inputClassName?: string;
+  onKeyDown?: React.KeyboardEventHandler<HTMLInputElement>;
 }
 
 export function FilterSearchInput({
   value,
   onChange,
   placeholder = 'Search...',
+  ariaLabel,
+  className,
+  inputClassName,
+  onKeyDown,
 }: FilterSearchInputProps) {
   return (
-    <label className="relative flex min-w-[200px] flex-1 items-center">
+    <label
+      className={
+        className ?? 'relative flex min-w-0 flex-1 items-center sm:min-w-[200px]'
+      }
+    >
       <Search
         className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#788780]"
         strokeWidth={1.9}
@@ -418,8 +430,13 @@ export function FilterSearchInput({
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={onKeyDown}
         placeholder={placeholder}
-        className="h-11 w-full bg-transparent pl-9 pr-8 text-[13.5px] text-[#141F1A] placeholder-[#788780] focus:bg-[#F7FAF8] focus:outline-none"
+        aria-label={ariaLabel}
+        className={
+          inputClassName ??
+          'h-11 w-full bg-transparent pl-9 pr-8 text-[13.5px] text-[#141F1A] placeholder-[#788780] focus:bg-[#F7FAF8] focus:outline-none'
+        }
       />
       {value && (
         <button
@@ -623,10 +640,10 @@ export function ToastBanner({
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 rounded-xl bg-[#141F1A] px-4 py-2.5 text-[13px] font-medium text-white shadow-lg"
+      className="fixed bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+3.75rem))] left-3 right-3 z-[60] flex items-center gap-2.5 rounded-xl bg-[#141F1A] px-4 py-2.5 text-[13px] font-medium text-white shadow-lg sm:bottom-[max(1.25rem,env(safe-area-inset-bottom))] sm:left-auto sm:right-5 sm:max-w-md"
     >
       <Icon className={`h-4 w-4 shrink-0 ${iconColor}`} strokeWidth={2.2} />
-      <span>{message}</span>
+      <span className="min-w-0 flex-1">{message}</span>
       <button
         type="button"
         onClick={onDismiss}
@@ -649,6 +666,9 @@ interface ConfirmDialogProps {
   description: string;
   confirmLabel: string;
   destructive?: boolean;
+  confirmDisabled?: boolean;
+  zIndexClass?: string;
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -659,6 +679,9 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   destructive = false,
+  confirmDisabled = false,
+  zIndexClass = 'z-50',
+  children,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -675,7 +698,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-4`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
@@ -686,7 +709,7 @@ export function ConfirmDialog({
         aria-label="Close confirmation dialog backdrop"
         className="fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
       />
-      <div className="relative z-10 w-full max-w-sm rounded-2xl border border-[#E5EAE7] bg-white p-6 shadow-xl">
+      <div className="relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-[#E5EAE7] bg-white p-4 shadow-xl sm:p-6">
         <h2
           id="confirm-dialog-title"
           className="text-[17px] font-semibold text-[#141F1A]"
@@ -696,7 +719,8 @@ export function ConfirmDialog({
         <p className="mt-2 text-[13.5px] leading-relaxed text-[#5C6B64]">
           {description}
         </p>
-        <div className="mt-5 flex items-center justify-end gap-2.5">
+        {children}
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onCancel}
@@ -706,11 +730,14 @@ export function ConfirmDialog({
           </button>
           <button
             type="button"
-            onClick={onConfirm}
-            className={`rounded-xl px-4 py-2 text-[13.5px] font-semibold text-white transition-colors ${
+            disabled={confirmDisabled}
+            onClick={() => {
+              if (!confirmDisabled) onConfirm();
+            }}
+            className={`rounded-xl px-4 py-2 text-[13.5px] font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
               destructive
-                ? 'bg-[#B42318] hover:bg-[#911C13]'
-                : 'bg-[#118253] hover:bg-[#0C6842]'
+                ? 'bg-[#B42318] hover:bg-[#911C13] disabled:hover:bg-[#B42318]'
+                : 'bg-[#118253] hover:bg-[#0C6842] disabled:hover:bg-[#118253]'
             }`}
           >
             {confirmLabel}

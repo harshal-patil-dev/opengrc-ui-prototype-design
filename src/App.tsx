@@ -7,6 +7,7 @@ import {
   PanelLeftOpen,
   Plus,
   RotateCcw,
+  Search,
   Settings,
   Upload,
 } from 'lucide-react';
@@ -18,8 +19,12 @@ import {
   CreateProjectDemoModal,
   RecordFindingDemoModal,
 } from './components/DashboardDemoModals';
+import { AcceptInvitationView } from './components/AcceptInvitationView';
+import type { InvitationState } from './components/AcceptInvitationView';
 import { DashboardView } from './components/DashboardView';
 import { EvidenceView } from './components/EvidenceView';
+import { GlobalSearchView } from './components/GlobalSearchView';
+import { DEMO_LOGIN_EMAIL, LoginView } from './components/LoginView';
 import {
   IssuesActionsView,
   ProjectSettingsView,
@@ -27,15 +32,25 @@ import {
   TeamManagementView,
 } from './components/ModuleViews';
 import { MyAssignedTasksView } from './components/MyAssignedTasksView';
+import { MyWorkView } from './components/MyWorkView';
 import { ProfileRoleMenu } from './components/ProfileRoleMenu';
-import { ProjectsView } from './components/ProjectsView';
+import { ProjectsView, getObjectiveDependencies } from './components/ProjectsView';
 import { RiskAssessmentView } from './components/RiskAssessmentView';
+import {
+  RiskControlMatrixView,
+  buildInitialRcmMappings,
+} from './components/RiskControlMatrixView';
+import type {
+  RcmExportContext,
+  RcmMappingMap,
+} from './components/RiskControlMatrixView';
 import { RiskRegisterView } from './components/RiskRegisterView';
 import { RoleDashboardView } from './components/RoleDashboardView';
 import { Sidebar } from './components/Sidebar';
 import {
   ConfirmDialog,
   EmptyState,
+  FilterSearchInput,
   PageHeader,
   ToastBanner,
 } from './components/ui/DesignSystem';
@@ -45,10 +60,17 @@ import {
   INITIAL_ASSIGNED_TASKS,
   INITIAL_CONTROLS,
   INITIAL_CONTROL_TESTS,
+  INITIAL_CUSTOM_FIELDS,
   INITIAL_EVIDENCE,
   INITIAL_ISSUES,
+  INITIAL_OBJECTIVES,
   INITIAL_PROJECTS,
+  INITIAL_PROJECT_TYPES,
   INITIAL_RISKS,
+  INITIAL_RISK_SCALE_CONFIG,
+  INITIAL_SETTINGS_AUDIT,
+  INITIAL_TEAM,
+  INITIAL_WORKSPACE_SETTINGS,
 } from './data/mockData';
 import { NAV_ITEMS, NAV_SECTIONS } from './types/grc';
 import type {
@@ -57,21 +79,38 @@ import type {
   ControlItem,
   ControlTestItem,
   ControlTestResult,
+  CustomFieldConfig,
   EvidenceItem,
   IssueActionItem,
   NavItemId,
+  ObjectiveStatus,
   PreviewRole,
   ProjectItem,
+  ProjectObjectiveItem,
+  ProjectTypeConfig,
   RiskItem,
+  RiskScaleConfig,
+  SettingsAuditEntry,
+  TeamMemberItem,
   TreatmentStatus,
+  WorkspaceSettings,
 } from './types/grc';
 import { filterControlsByScope } from './utils/control';
+import {
+  deriveOpenOrOverdueStatus,
+  filterIssuesByScope,
+  isIssueInProjectScope,
+} from './utils/issues';
 import {
   PROTOTYPE_TODAY_ISO,
   buildProjectNameMap,
   downloadRiskCsv,
   filterRisksByScope,
 } from './utils/risk';
+import {
+  computeMemberAssignmentBreakdown,
+  getActiveMemberNames,
+} from './utils/team';
 import {
   COMPLETED_TEST_RESULTS,
   canTransitionEvidenceStatus,
@@ -80,6 +119,10 @@ import {
   isRecordInProjectScope,
   mapTestResultToEffectiveness,
 } from './utils/testing';
+
+const INITIAL_REVIEWED_ISSUE_IDS = INITIAL_ISSUES.filter((i) =>
+  Boolean(i.reviewedBy),
+).map((i) => i.id);
 
 const ACTOR_NAME_BY_ROLE: Record<PreviewRole, string> = {
   admin: 'Elena Vance',
@@ -106,7 +149,9 @@ function readInitialRole(): PreviewRole {
 
 export default function App() {
   const [previewRole, setPreviewRole] = useState<PreviewRole>(readInitialRole);
-  const [activeView, setActiveView] = useState<NavItemId>('dashboard');
+  const [activeView, setActiveView] = useState<NavItemId>(
+    () => ROLE_CONFIGS[readInitialRole()].navigation[0]?.id ?? 'dashboard',
+  );
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
@@ -115,15 +160,84 @@ export default function App() {
     }
   });
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [isSignedOut, setIsSignedOut] = useState<boolean>(() => {
+    try {
+      const h = window.location.hash;
+      if (h === '#invite' || h.startsWith('#invite?')) {
+        return false;
+      }
+    } catch {
+      // Ignore hash restrictions
+    }
+    return true;
+  });
+  const [inviteRoute, setInviteRoute] = useState<InvitationState | null>(() => {
+    try {
+      const h = window.location.hash;
+      if (h === '#invite' || h.startsWith('#invite?')) {
+        if (h.includes('state=expired')) return 'expired';
+        if (h.includes('state=invalid')) return 'invalid';
+        return 'valid';
+      }
+    } catch {
+      // Ignore hash restrictions
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    const syncHash = () => {
+      const h = window.location.hash;
+      if (h === '#invite' || h.startsWith('#invite?')) {
+        setInviteRoute(
+          h.includes('state=expired')
+            ? 'expired'
+            : h.includes('state=invalid')
+              ? 'invalid'
+              : 'valid',
+        );
+        setIsSignedOut(false);
+      } else if (h === '#login' || h === '') {
+        setInviteRoute(null);
+        setIsSignedOut(true);
+      }
+    };
+    window.addEventListener('hashchange', syncHash);
+    return () => window.removeEventListener('hashchange', syncHash);
+  }, []);
   const [risks, setRisks] = useState<RiskItem[]>(INITIAL_RISKS);
   const [projects, setProjects] = useState<ProjectItem[]>(INITIAL_PROJECTS);
+  const [objectives, setObjectives] =
+    useState<ProjectObjectiveItem[]>(INITIAL_OBJECTIVES);
   const [controls, setControls] = useState<ControlItem[]>(INITIAL_CONTROLS);
+  const [rcmMappings, setRcmMappings] = useState<RcmMappingMap>(() =>
+    buildInitialRcmMappings(INITIAL_RISKS, INITIAL_CONTROLS),
+  );
   const [controlTests, setControlTests] =
     useState<ControlTestItem[]>(INITIAL_CONTROL_TESTS);
   const [evidence, setEvidence] = useState<EvidenceItem[]>(INITIAL_EVIDENCE);
   const [assignedTasks, setAssignedTasks] =
     useState<AssignedTaskItem[]>(INITIAL_ASSIGNED_TASKS);
   const [issues, setIssues] = useState<IssueActionItem[]>(INITIAL_ISSUES);
+  const [reviewedIssueIds, setReviewedIssueIds] = useState<string[]>(
+    INITIAL_REVIEWED_ISSUE_IDS,
+  );
+  const [teamMembers, setTeamMembers] = useState<TeamMemberItem[]>(INITIAL_TEAM);
+  const [projectTypes, setProjectTypes] = useState<ProjectTypeConfig[]>(
+    INITIAL_PROJECT_TYPES,
+  );
+  const [riskScaleConfig, setRiskScaleConfig] = useState<RiskScaleConfig>(
+    INITIAL_RISK_SCALE_CONFIG,
+  );
+  const [customFields, setCustomFields] = useState<CustomFieldConfig[]>(
+    INITIAL_CUSTOM_FIELDS,
+  );
+  const [workspaceSettings, setWorkspaceSettings] = useState<WorkspaceSettings>(
+    INITIAL_WORKSPACE_SETTINGS,
+  );
+  const [settingsAudit, setSettingsAudit] = useState<SettingsAuditEntry[]>(
+    INITIAL_SETTINGS_AUDIT,
+  );
   const [createdByPmIds, setCreatedByPmIds] = useState<string[]>([]);
   const [isAddRiskOpen, setIsAddRiskOpen] = useState(false);
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
@@ -135,8 +249,13 @@ export default function App() {
   const [preselectedEvidenceSubmitId, setPreselectedEvidenceSubmitId] =
     useState<string | null>(null);
   const [isRecordFindingOpen, setIsRecordFindingOpen] = useState(false);
+  const [isCreateIssueOpen, setIsCreateIssueOpen] = useState(false);
+  const [isInviteMemberOpen, setIsInviteMemberOpen] = useState(false);
+  const [isCreateProjectTypeOpen, setIsCreateProjectTypeOpen] = useState(false);
   const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState(false);
   const [isResetDialogOpen, setIsResetDialogOpen] = useState(false);
+  const [globalSearchQuery, setGlobalSearchQuery] = useState('');
+  const [submittedSearchQuery, setSubmittedSearchQuery] = useState('');
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(
     null,
   );
@@ -187,10 +306,20 @@ export default function App() {
       setIsUploadEvidenceOpen(false);
       setPreselectedEvidenceSubmitId(null);
       setIsRecordFindingOpen(false);
+      setIsCreateIssueOpen(false);
+      setIsInviteMemberOpen(false);
+      setIsCreateProjectTypeOpen(false);
+      setGlobalSearchQuery('');
+      setSubmittedSearchQuery('');
 
-      const allowedIds = new Set(nextConfig.navigation.map((n) => n.id));
-      if (!allowedIds.has(activeView)) {
-        setActiveView('dashboard');
+      const nextAllowedIds = new Set<NavItemId>(
+        nextConfig.navigation.map((n) => n.id),
+      );
+      if (nextRole !== 'business_user') {
+        nextAllowedIds.add('search');
+      }
+      if (!nextAllowedIds.has(activeView)) {
+        setActiveView(nextConfig.navigation[0]?.id ?? 'dashboard');
       }
 
       showToast(`Switched role to ${nextConfig.label}`, 'info');
@@ -198,15 +327,33 @@ export default function App() {
     [activeView, previewRole, showToast],
   );
 
-  const allowedViewIds = useMemo(
-    () => new Set(roleConfig.navigation.map((entry) => entry.id)),
-    [roleConfig.navigation],
-  );
+  const canUseGlobalSearch = previewRole !== 'business_user';
+
+  const allowedViewIds = useMemo(() => {
+    const ids = new Set<NavItemId>(
+      roleConfig.navigation.map((entry) => entry.id),
+    );
+    if (canUseGlobalSearch) {
+      ids.add('search');
+    }
+    return ids;
+  }, [canUseGlobalSearch, roleConfig.navigation]);
+
+  const defaultViewEntry = roleConfig.navigation[0];
+  const defaultViewId: NavItemId = defaultViewEntry?.id ?? 'dashboard';
+  const defaultViewLabel =
+    defaultViewEntry?.label ??
+    NAV_ITEMS.find((item) => item.id === defaultViewId)?.label ??
+    'Home';
+
+  useEffect(() => {
+    if (!allowedViewIds.has(activeView)) {
+      setActiveView(defaultViewId);
+    }
+  }, [activeView, allowedViewIds, defaultViewId]);
 
   const activeNavEntry = useMemo(
-    () =>
-      roleConfig.navigation.find((entry) => entry.id === activeView) ??
-      roleConfig.navigation[0],
+    () => roleConfig.navigation.find((entry) => entry.id === activeView),
     [roleConfig.navigation, activeView],
   );
 
@@ -266,6 +413,13 @@ export default function App() {
       .filter((n) => Number.isFinite(n));
     return (nums.length > 0 ? Math.max(...nums) : 311) + 1;
   }, [issues]);
+
+  const nextTeamSequenceNumber = useMemo(() => {
+    const nums = teamMembers
+      .map((m) => parseInt(m.id.replace('TM-', ''), 10))
+      .filter((n) => Number.isFinite(n));
+    return (nums.length > 0 ? Math.max(...nums) : 11) + 1;
+  }, [teamMembers]);
 
   const effectiveVisibleProjectIds = useMemo<'all' | string[]>(() => {
     if (roleConfig.visibleProjectIds === 'all') return 'all';
@@ -338,6 +492,46 @@ export default function App() {
     ],
   );
 
+  const scopedIssues = useMemo(
+    () =>
+      filterIssuesByScope(
+        issues,
+        roleConfig.issueAccess,
+        roleConfig.assignedIssueIds,
+        effectiveVisibleProjectIds,
+      ),
+    [
+      issues,
+      roleConfig.issueAccess,
+      roleConfig.assignedIssueIds,
+      effectiveVisibleProjectIds,
+    ],
+  );
+
+  const memberAssignedCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    const records = { projects, risks, controls, controlTests, evidence, issues };
+    teamMembers.forEach((m) => {
+      map.set(m.id, computeMemberAssignmentBreakdown(m.name, records).total);
+    });
+    return map;
+  }, [teamMembers, projects, risks, controls, controlTests, evidence, issues]);
+
+  const activeOwnerOptions = useMemo(
+    () => getActiveMemberNames(teamMembers, { excludeAuditors: true }),
+    [teamMembers],
+  );
+
+  const activeAllOwnerOptions = useMemo(
+    () => getActiveMemberNames(teamMembers),
+    [teamMembers],
+  );
+
+  const activeProjectTypeNames = useMemo(
+    () => projectTypes.filter((pt) => !pt.archived).map((pt) => pt.name),
+    [projectTypes],
+  );
+
   const existingControlCodes = useMemo(
     () => controls.map((c) => c.code),
     [controls],
@@ -358,10 +552,17 @@ export default function App() {
         showToast('Project editing is restricted in this role', 'warning');
         return;
       }
+      if (
+        effectiveVisibleProjectIds !== 'all' &&
+        !effectiveVisibleProjectIds.includes(project.id)
+      ) {
+        showToast('Cannot edit a project outside your visible scope', 'warning');
+        return;
+      }
       setEditingProject(project);
       setIsProjectModalOpen(true);
     },
-    [roleConfig.canManageProjects, showToast],
+    [effectiveVisibleProjectIds, roleConfig.canManageProjects, showToast],
   );
 
   const handleSaveProject = useCallback(
@@ -371,6 +572,20 @@ export default function App() {
         return;
       }
       if (mode === 'edit') {
+        if (
+          effectiveVisibleProjectIds !== 'all' &&
+          !effectiveVisibleProjectIds.includes(saved.id)
+        ) {
+          showToast(
+            'Cannot update a project outside your visible scope',
+            'warning',
+          );
+          return;
+        }
+        if (!projects.some((p) => p.id === saved.id)) {
+          showToast('Project not found in workspace state', 'warning');
+          return;
+        }
         setProjects((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
         showToast(`${saved.id} updated`, 'success');
       } else {
@@ -381,7 +596,161 @@ export default function App() {
         showToast(`${saved.id} created`, 'success');
       }
     },
-    [previewRole, roleConfig.canManageProjects, showToast],
+    [
+      effectiveVisibleProjectIds,
+      previewRole,
+      projects,
+      roleConfig.canManageProjects,
+      showToast,
+    ],
+  );
+
+  const handleSaveObjective = useCallback(
+    (saved: ProjectObjectiveItem, mode: 'create' | 'edit') => {
+      if (!roleConfig.canManageProjects || roleConfig.readOnly) {
+        showToast('Objective updates are restricted in this role', 'warning');
+        return;
+      }
+      if (
+        effectiveVisibleProjectIds !== 'all' &&
+        !effectiveVisibleProjectIds.includes(saved.projectId)
+      ) {
+        showToast(
+          'Cannot modify objectives outside your assigned projects',
+          'warning',
+        );
+        return;
+      }
+      const normalized: ProjectObjectiveItem = {
+        ...saved,
+        progress: Math.max(0, Math.min(100, Math.round(saved.progress))),
+      };
+      if (mode === 'edit') {
+        setObjectives((prev) =>
+          prev.map((obj) =>
+            obj.id === normalized.id && !obj.deleted ? normalized : obj,
+          ),
+        );
+        showToast(`Objective ${normalized.id} updated`, 'success');
+      } else {
+        setObjectives((prev) => [...prev, normalized]);
+        showToast(
+          `Objective added to ${normalized.projectId} (demo state)`,
+          'success',
+        );
+      }
+    },
+    [
+      effectiveVisibleProjectIds,
+      roleConfig.canManageProjects,
+      roleConfig.readOnly,
+      showToast,
+    ],
+  );
+
+  const handleUpdateObjectiveProgress = useCallback(
+    (id: string, status: ObjectiveStatus, progress: number) => {
+      if (!roleConfig.canManageProjects || roleConfig.readOnly) {
+        showToast('Objective updates are restricted in this role', 'warning');
+        return;
+      }
+      const target = objectives.find((obj) => obj.id === id && !obj.deleted);
+      if (!target) return;
+      if (
+        effectiveVisibleProjectIds !== 'all' &&
+        !effectiveVisibleProjectIds.includes(target.projectId)
+      ) {
+        showToast(
+          'Cannot update objectives outside your assigned projects',
+          'warning',
+        );
+        return;
+      }
+      const clamped = Math.max(0, Math.min(100, Math.round(progress)));
+      setObjectives((prev) =>
+        prev.map((obj) =>
+          obj.id === id && !obj.deleted
+            ? { ...obj, status, progress: clamped }
+            : obj,
+        ),
+      );
+      showToast(`${id} marked ${status} (${clamped}%)`, 'success');
+    },
+    [
+      effectiveVisibleProjectIds,
+      objectives,
+      roleConfig.canManageProjects,
+      roleConfig.readOnly,
+      showToast,
+    ],
+  );
+
+  const handleDeleteObjective = useCallback(
+    (id: string): { ok: boolean; reason?: string } => {
+      if (!roleConfig.canManageProjects || roleConfig.readOnly) {
+        const reason = 'Objective deletion is restricted in this role';
+        showToast(reason, 'warning');
+        return { ok: false, reason };
+      }
+      const target = objectives.find((obj) => obj.id === id && !obj.deleted);
+      if (!target) {
+        return { ok: false, reason: 'Objective not found' };
+      }
+      if (
+        effectiveVisibleProjectIds !== 'all' &&
+        !effectiveVisibleProjectIds.includes(target.projectId)
+      ) {
+        const reason =
+          'Cannot delete objectives outside your assigned projects';
+        showToast(reason, 'warning');
+        return { ok: false, reason };
+      }
+      // Enforce dependency check against ALL risks and controls, never scoped subsets
+      const deps = getObjectiveDependencies(target.id, risks, controls);
+      if (!deps.canDelete) {
+        const parts: string[] = [];
+        if (deps.linkedRisks.length > 0) {
+          parts.push(
+            `${deps.linkedRisks.length} linked risk${deps.linkedRisks.length === 1 ? '' : 's'}`,
+          );
+        }
+        if (deps.linkedControls.length > 0) {
+          parts.push(
+            `${deps.linkedControls.length} linked control${deps.linkedControls.length === 1 ? '' : 's'}`,
+          );
+        }
+        const reason = `Cannot delete ${target.id}: move or delete ${parts.join(' and ')} first.`;
+        showToast(reason, 'warning');
+        return { ok: false, reason };
+      }
+      setObjectives((prev) =>
+        prev.map((obj) =>
+          obj.id === target.id
+            ? {
+                ...obj,
+                deleted: true,
+                deletedAt: PROTOTYPE_TODAY_ISO,
+                deletedBy: currentActorName,
+              }
+            : obj,
+        ),
+      );
+      showToast(
+        `Objective ${target.id} removed from active project views (soft-deleted in demo state)`,
+        'success',
+      );
+      return { ok: true };
+    },
+    [
+      controls,
+      currentActorName,
+      effectiveVisibleProjectIds,
+      objectives,
+      risks,
+      roleConfig.canManageProjects,
+      roleConfig.readOnly,
+      showToast,
+    ],
   );
 
   const handleCreateRisk = useCallback(
@@ -397,10 +766,26 @@ export default function App() {
         showToast('Cannot add a risk outside your assigned projects', 'warning');
         return;
       }
+      if (
+        scopedControls.length > 0 &&
+        newRisk.linkedControl !== 'Unassigned' &&
+        !scopedControls.some((c) => c.code === newRisk.linkedControl)
+      ) {
+        showToast(
+          'Cannot link a risk to a control outside your visible scope',
+          'warning',
+        );
+        return;
+      }
       setRisks((prev) => [newRisk, ...prev]);
       showToast(`${newRisk.id} added to Risk Register`, 'success');
     },
-    [effectiveVisibleProjectIds, roleConfig.canCreateRisk, showToast],
+    [
+      effectiveVisibleProjectIds,
+      roleConfig.canCreateRisk,
+      scopedControls,
+      showToast,
+    ],
   );
 
   const handleUpdateTreatment = useCallback(
@@ -509,6 +894,25 @@ export default function App() {
               ),
             );
           }
+          setIssues((prev) =>
+            prev.map((issue) => {
+              if (issue.controlId !== saved.id) return issue;
+              const nextSource =
+                previousControl.code !== saved.code &&
+                issue.source.startsWith(`${previousControl.code} ·`)
+                  ? `${saved.code}${issue.source.slice(previousControl.code.length)}`
+                  : issue.source;
+              return {
+                ...issue,
+                controlCode: saved.code,
+                source: nextSource,
+                linkedRecordId:
+                  issue.linkedRecordId === previousControl.code
+                    ? saved.code
+                    : issue.linkedRecordId,
+              };
+            }),
+          );
         }
         showToast(`${saved.code} updated`, 'success');
       } else {
@@ -746,6 +1150,192 @@ export default function App() {
     ],
   );
 
+  const handleToggleReviewNoteStatus = useCallback(
+    (testId: string, noteId: string) => {
+      if (!allowedViewIds.has('my-work')) {
+        showToast('My Work is not accessible in this role', 'warning');
+        return;
+      }
+      const targetTest = scopedControlTests.find((t) => t.id === testId);
+      if (!targetTest) {
+        showToast(
+          'Cannot update review notes outside your visible scope',
+          'warning',
+        );
+        return;
+      }
+      const targetNote = targetTest.reviewNotes?.find((n) => n.id === noteId);
+      if (!targetNote) return;
+
+      const nextStatus = targetNote.status === 'Open' ? 'Resolved' : 'Open';
+      setControlTests((prev) =>
+        prev.map((test) =>
+          test.id === testId
+            ? {
+                ...test,
+                reviewNotes: test.reviewNotes?.map((note) =>
+                  note.id === noteId ? { ...note, status: nextStatus } : note,
+                ),
+              }
+            : test,
+        ),
+      );
+      showToast(
+        nextStatus === 'Resolved'
+          ? `Review note ${noteId} marked addressed (demo state)`
+          : `Review note ${noteId} reopened (demo state)`,
+        'success',
+      );
+    },
+    [allowedViewIds, scopedControlTests, showToast],
+  );
+
+  const handleToggleRcmMapping = useCallback(
+    (riskId: string, controlId: string) => {
+      if (!allowedViewIds.has('rcm') || roleConfig.readOnly) {
+        showToast('Editing RCM mappings is restricted in this role', 'warning');
+        return;
+      }
+      const targetRisk = scopedRisks.find((r) => r.id === riskId);
+      const targetControl = scopedControls.find((c) => c.id === controlId);
+      if (!targetRisk || !targetControl) {
+        showToast(
+          'Cannot modify mappings outside your visible project scope',
+          'warning',
+        );
+        return;
+      }
+      let nextLinked = false;
+      setRcmMappings((prev) => {
+        const currentIds = Object.prototype.hasOwnProperty.call(prev, riskId)
+          ? prev[riskId] ?? []
+          : (() => {
+              const fallback = controls.find(
+                (c) => c.code === targetRisk.linkedControl,
+              );
+              return fallback ? [fallback.id] : [];
+            })();
+        const alreadyLinked = currentIds.includes(controlId);
+        nextLinked = !alreadyLinked;
+        const updatedIds = alreadyLinked
+          ? currentIds.filter((id) => id !== controlId)
+          : [...currentIds, controlId];
+        return {
+          ...prev,
+          [riskId]: updatedIds,
+        };
+      });
+      showToast(
+        nextLinked
+          ? `Linked ${targetRisk.id} to ${targetControl.code} (local RCM demo state)`
+          : `Unlinked ${targetRisk.id} from ${targetControl.code} (local RCM demo state)`,
+        'success',
+      );
+    },
+    [
+      allowedViewIds,
+      controls,
+      roleConfig.readOnly,
+      scopedControls,
+      scopedRisks,
+      showToast,
+    ],
+  );
+
+  const handleApplyRcmImport = useCallback(
+    (
+      mappingsToAdd: RcmMappingMap,
+      meta: { scenarioLabel: string; rowCount: number; fileName?: string },
+    ) => {
+      const canImportRcm =
+        allowedViewIds.has('rcm') &&
+        !roleConfig.readOnly &&
+        (roleConfig.canManageAdmin || roleConfig.canManageProjects);
+      if (!canImportRcm) {
+        showToast('Bulk RCM import is restricted in this role', 'warning');
+        return;
+      }
+
+      const scopedRiskSet = new Set(scopedRisks.map((r) => r.id));
+      const scopedControlSet = new Set(scopedControls.map((c) => c.id));
+      const entries = Object.entries(mappingsToAdd);
+
+      // All-or-nothing scope validation
+      for (const [riskId, controlIds] of entries) {
+        if (!scopedRiskSet.has(riskId)) {
+          showToast('Import blocked: risk outside your visible scope', 'warning');
+          return;
+        }
+        for (const controlId of controlIds) {
+          if (!scopedControlSet.has(controlId)) {
+            showToast(
+              'Import blocked: control outside your visible scope',
+              'warning',
+            );
+            return;
+          }
+        }
+      }
+
+      setRcmMappings((prev) => {
+        const next: RcmMappingMap = { ...prev };
+        for (const [riskId, controlIds] of entries) {
+          const risk = scopedRisks.find((r) => r.id === riskId);
+          const existing = Object.prototype.hasOwnProperty.call(next, riskId)
+            ? [...(next[riskId] ?? [])]
+            : (() => {
+                const fallback = risk
+                  ? controls.find((c) => c.code === risk.linkedControl)
+                  : undefined;
+                return fallback ? [fallback.id] : [];
+              })();
+          for (const cid of controlIds) {
+            if (!existing.includes(cid)) existing.push(cid);
+          }
+          next[riskId] = existing;
+        }
+        return next;
+      });
+
+      const fileSuffix = meta.fileName ? ` · ${meta.fileName}` : '';
+      showToast(
+        `Applied ${meta.rowCount} validated mapping(s) from ${meta.scenarioLabel}${fileSuffix} (local RCM demo state only)`,
+        'success',
+      );
+    },
+    [
+      allowedViewIds,
+      controls,
+      roleConfig.canManageAdmin,
+      roleConfig.canManageProjects,
+      roleConfig.readOnly,
+      scopedControls,
+      scopedRisks,
+      showToast,
+    ],
+  );
+
+  const handleDownloadRcmTemplatePreview = useCallback(() => {
+    showToast(
+      'Simulated template download preview (expected columns shown — no real .xlsx file generated; confirm final backend schema)',
+      'info',
+    );
+  }, [showToast]);
+
+  const handleSimulateRcmExport = useCallback(
+    (context: RcmExportContext) => {
+      if (!allowedViewIds.has('rcm') || !roleConfig.canExportRiskCsv) {
+        showToast('Exporting RCM data is restricted in this role', 'warning');
+        return;
+      }
+      showToast(
+        `Simulated RCM export (${roleConfig.label}): ${context.visibleRisksCount} risks × ${context.visibleControlsCount} controls · ${context.projectLabel} · ${context.frameworkLabel} · ${context.severityLabel} · ${context.mappingLabel} (no real .xlsx file generated)`,
+        'info',
+      );
+    },
+    [allowedViewIds, roleConfig.canExportRiskCsv, roleConfig.label, showToast],
+  );
+
   const handleCreateEvidence = useCallback(
     (item: EvidenceItem) => {
       if (!roleConfig.canUploadEvidence) {
@@ -925,22 +1515,28 @@ export default function App() {
       setAssignedTasks((prev) =>
         prev.map((t) => (t.id === taskId ? { ...t, status: 'Submitted' } : t)),
       );
+      if (target.id === 'TSK-102' || target.referenceCode === 'ISS-308') {
+        setIssues((prev) =>
+          prev.map((issue) =>
+            issue.id === 'ISS-308'
+              ? {
+                  ...issue,
+                  updatedAt: PROTOTYPE_TODAY_ISO,
+                  resolutionNote:
+                    'Action update submitted via My Actions (TSK-102). Awaiting reviewer verification.',
+                }
+              : issue,
+          ),
+        );
+        showToast(
+          'TSK-102 submitted · Update recorded for reviewer verification',
+          'success',
+        );
+        return;
+      }
       showToast(`${target.referenceCode} submitted (demo session)`, 'success');
     },
     [assignedTasks, showToast],
-  );
-
-  const handleOpenEvidenceSubmitFromTask = useCallback(
-    (evidenceId: string) => {
-      const target = scopedEvidence.find((e) => e.id === evidenceId);
-      if (!target) {
-        showToast('Evidence request is outside your visible scope', 'warning');
-        return;
-      }
-      setPreselectedEvidenceSubmitId(evidenceId);
-      setActiveView('evidence');
-    },
-    [scopedEvidence, showToast],
   );
 
   const handleRecordFinding = useCallback(
@@ -965,14 +1561,29 @@ export default function App() {
         );
         return;
       }
+      const targetProjectId =
+        targetControl.projectIds.find((pid) =>
+          effectiveVisibleProjectIds === 'all'
+            ? true
+            : effectiveVisibleProjectIds.includes(pid),
+        ) ??
+        targetControl.projectIds[0] ??
+        'PRJ-201';
       const newIssue: IssueActionItem = {
         id: `ISS-${nextIssueSequenceNumber}`,
         title: payload.title,
         source: `${targetControl.code} · Audit Finding`,
+        projectId: targetProjectId,
+        controlId: targetControl.id,
+        controlCode: targetControl.code,
+        linkedRecordId: targetControl.code,
         owner: targetControl.owner,
         priority: payload.severity,
         status: 'Open',
         dueDate: '2027-01-31',
+        observation: payload.observation.trim() || undefined,
+        createdAt: PROTOTYPE_TODAY_ISO,
+        updatedAt: PROTOTYPE_TODAY_ISO,
       };
       setIssues((prev) => [newIssue, ...prev]);
       showToast(
@@ -980,31 +1591,427 @@ export default function App() {
         'success',
       );
     },
-    [nextIssueSequenceNumber, previewRole, scopedControls, showToast],
+    [
+      effectiveVisibleProjectIds,
+      nextIssueSequenceNumber,
+      previewRole,
+      scopedControls,
+      showToast,
+    ],
+  );
+
+  const handleSaveIssue = useCallback(
+    (saved: IssueActionItem, mode: 'create' | 'edit') => {
+      if (roleConfig.issueAccess !== 'manage') {
+        showToast('Creating or editing issues is restricted in this role', 'warning');
+        return;
+      }
+      if (!isIssueInProjectScope(saved, effectiveVisibleProjectIds)) {
+        showToast('Cannot save an issue outside your project scope', 'warning');
+        return;
+      }
+      if (mode === 'edit') {
+        const existing = scopedIssues.find((i) => i.id === saved.id);
+        if (!existing) {
+          showToast('Cannot edit an issue outside your visible scope', 'warning');
+          return;
+        }
+      }
+      const normalizedStatus =
+        saved.status === 'Resolved'
+          ? 'Resolved'
+          : deriveOpenOrOverdueStatus(saved.dueDate);
+      const normalized: IssueActionItem = {
+        ...saved,
+        status: normalizedStatus,
+        resolvedDate:
+          normalizedStatus === 'Resolved'
+            ? saved.resolvedDate ?? PROTOTYPE_TODAY_ISO
+            : undefined,
+        updatedAt: PROTOTYPE_TODAY_ISO,
+        createdAt: saved.createdAt ?? PROTOTYPE_TODAY_ISO,
+      };
+      if (mode === 'edit') {
+        setIssues((prev) =>
+          prev.map((item) => (item.id === normalized.id ? normalized : item)),
+        );
+        if (normalized.id === 'ISS-308') {
+          setAssignedTasks((prev) =>
+            prev.map((task) =>
+              task.id === 'TSK-102'
+                ? {
+                    ...task,
+                    title: normalized.title,
+                    dueDate: normalized.dueDate,
+                    priority: normalized.priority,
+                    status:
+                      normalized.status === 'Resolved'
+                        ? 'Submitted'
+                        : task.status === 'Submitted'
+                        ? 'In Progress'
+                        : task.status,
+                  }
+                : task,
+            ),
+          );
+        }
+        showToast(`${normalized.id} updated`, 'success');
+      } else {
+        setIssues((prev) => [normalized, ...prev]);
+        showToast(`${normalized.id} created`, 'success');
+      }
+    },
+    [effectiveVisibleProjectIds, roleConfig.issueAccess, scopedIssues, showToast],
   );
 
   const handleToggleIssueStatus = useCallback(
-    (id: string) => {
-      const canResolve =
-        roleConfig.issueAccess === 'manage' ||
-        (roleConfig.issueAccess === 'assigned-only' &&
-          roleConfig.assignedIssueIds.includes(id));
+    (id: string, resolutionNote?: string) => {
+      const canResolve = roleConfig.issueAccess === 'manage';
       if (!canResolve) {
         showToast('Issue status updates are restricted in this role', 'warning');
         return;
       }
-      const target = issues.find((item) => item.id === id);
-      if (!target) return;
+      const target = scopedIssues.find((item) => item.id === id);
+      if (!target) {
+        showToast('Cannot update an issue outside your visible scope', 'warning');
+        return;
+      }
       const nextStatus: IssueActionItem['status'] =
-        target.status === 'Resolved' ? 'Open' : 'Resolved';
+        target.status === 'Resolved'
+          ? deriveOpenOrOverdueStatus(target.dueDate)
+          : 'Resolved';
       setIssues((prev) =>
         prev.map((item) =>
-          item.id === id ? { ...item, status: nextStatus } : item,
+          item.id === id
+            ? {
+                ...item,
+                status: nextStatus,
+                resolutionNote:
+                  nextStatus === 'Resolved'
+                    ? resolutionNote?.trim() || item.resolutionNote
+                    : item.resolutionNote,
+                resolvedDate:
+                  nextStatus === 'Resolved' ? PROTOTYPE_TODAY_ISO : undefined,
+                updatedAt: PROTOTYPE_TODAY_ISO,
+              }
+            : item,
         ),
       );
+      if (id === 'ISS-308') {
+        setAssignedTasks((prev) =>
+          prev.map((task) =>
+            task.id === 'TSK-102'
+              ? {
+                  ...task,
+                  status: nextStatus === 'Resolved' ? 'Submitted' : 'In Progress',
+                }
+              : task,
+          ),
+        );
+        showToast(
+          `ISS-308 marked ${nextStatus} · TSK-102 synced`,
+          'success',
+        );
+        return;
+      }
       showToast(`${target.id} marked ${nextStatus}`, 'success');
     },
-    [issues, roleConfig.assignedIssueIds, roleConfig.issueAccess, showToast],
+    [roleConfig.assignedIssueIds, roleConfig.issueAccess, scopedIssues, showToast],
+  );
+
+  const handleToggleIssueReview = useCallback(
+    (id: string) => {
+      if (roleConfig.issueAccess !== 'review') {
+        showToast('Auditor review actions are restricted to the Auditor role', 'warning');
+        return;
+      }
+      const target = scopedIssues.find((item) => item.id === id);
+      if (!target) {
+        showToast('Cannot review an issue outside your audit scope', 'warning');
+        return;
+      }
+      const alreadyReviewed = reviewedIssueIds.includes(id);
+      setReviewedIssueIds((prev) =>
+        alreadyReviewed ? prev.filter((itemId) => itemId !== id) : [...prev, id],
+      );
+      setIssues((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                reviewedBy: alreadyReviewed ? undefined : currentActorName,
+                reviewedDate: alreadyReviewed ? undefined : PROTOTYPE_TODAY_ISO,
+                updatedAt: PROTOTYPE_TODAY_ISO,
+              }
+            : item,
+        ),
+      );
+      showToast(
+        alreadyReviewed
+          ? `Removed auditor review from ${id}`
+          : `${id} marked reviewed by ${currentActorName}`,
+        'success',
+      );
+    },
+    [currentActorName, reviewedIssueIds, roleConfig.issueAccess, scopedIssues, showToast],
+  );
+
+  const appendSettingsAudit = useCallback(
+    (section: string, summary: string) => {
+      setSettingsAudit((prev) => [
+        {
+          section,
+          summary,
+          updatedAt: PROTOTYPE_TODAY_ISO,
+          updatedBy: currentActorName,
+        },
+        ...prev,
+      ]);
+    },
+    [currentActorName],
+  );
+
+  const handleInviteMember = useCallback(
+    (member: TeamMemberItem) => {
+      if (!roleConfig.canManageAdmin) {
+        showToast('Administrator access required to invite members', 'warning');
+        return;
+      }
+      setTeamMembers((prev) => [member, ...prev]);
+      showToast(`Simulated invitation sent to ${member.email}`, 'success');
+    },
+    [roleConfig.canManageAdmin, showToast],
+  );
+
+  const handleUpdateMember = useCallback(
+    (updated: TeamMemberItem) => {
+      if (!roleConfig.canManageAdmin) {
+        showToast('Administrator access required to edit team members', 'warning');
+        return;
+      }
+      setTeamMembers((prev) =>
+        prev.map((m) => (m.id === updated.id ? updated : m)),
+      );
+      showToast(`${updated.name} updated`, 'success');
+    },
+    [roleConfig.canManageAdmin, showToast],
+  );
+
+  const handleResendInvite = useCallback(
+    (memberId: string) => {
+      if (!roleConfig.canManageAdmin) {
+        showToast('Administrator access required to resend invitations', 'warning');
+        return;
+      }
+      setTeamMembers((prev) =>
+        prev.map((m) =>
+          m.id === memberId && m.status === 'Pending Invitation'
+            ? { ...m, invitedDate: PROTOTYPE_TODAY_ISO }
+            : m,
+        ),
+      );
+    },
+    [roleConfig.canManageAdmin, showToast],
+  );
+
+  const handleRevokeInvite = useCallback(
+    (memberId: string) => {
+      if (!roleConfig.canManageAdmin) {
+        showToast('Administrator access required to revoke invitations', 'warning');
+        return;
+      }
+      const target = teamMembers.find((m) => m.id === memberId);
+      if (!target || target.status !== 'Pending Invitation') return;
+      setTeamMembers((prev) => prev.filter((m) => m.id !== memberId));
+      showToast(`Invitation revoked for ${target.name}`, 'info');
+    },
+    [roleConfig.canManageAdmin, showToast, teamMembers],
+  );
+
+  const handleToggleMemberStatus = useCallback(
+    (memberId: string) => {
+      if (!roleConfig.canManageAdmin) {
+        showToast('Administrator access required to change member status', 'warning');
+        return;
+      }
+      const target = teamMembers.find((m) => m.id === memberId);
+      if (!target || target.status === 'Pending Invitation') return;
+      const nextStatus: TeamMemberItem['status'] =
+        target.status === 'Active' ? 'Deactivated' : 'Active';
+      setTeamMembers((prev) =>
+        prev.map((m) =>
+          m.id === memberId
+            ? {
+                ...m,
+                status: nextStatus,
+                lastActiveDate:
+                  nextStatus === 'Active' ? PROTOTYPE_TODAY_ISO : m.lastActiveDate,
+              }
+            : m,
+        ),
+      );
+      showToast(`${target.name} marked ${nextStatus}`, 'success');
+    },
+    [roleConfig.canManageAdmin, showToast, teamMembers],
+  );
+
+  const handleSaveProjectType = useCallback(
+    (item: ProjectTypeConfig, mode: 'create' | 'edit') => {
+      if (!roleConfig.canManageAdmin) {
+        showToast('Administrator access required to modify project types', 'warning');
+        return;
+      }
+      if (mode === 'create') {
+        setProjectTypes((prev) => [...prev, item]);
+        appendSettingsAudit('Project Types', `Added project type "${item.name}"`);
+        showToast(`Project type "${item.name}" added`, 'success');
+      } else {
+        const previous = projectTypes.find((pt) => pt.id === item.id);
+        setProjectTypes((prev) =>
+          prev.map((pt) => (pt.id === item.id ? item : pt)),
+        );
+        if (previous && previous.name !== item.name) {
+          setProjects((prev) =>
+            prev.map((p) =>
+              p.type === previous.name ? { ...p, type: item.name } : p,
+            ),
+          );
+        }
+        appendSettingsAudit('Project Types', `Updated project type "${item.name}"`);
+        showToast(`Project type "${item.name}" updated`, 'success');
+      }
+    },
+    [appendSettingsAudit, projectTypes, roleConfig.canManageAdmin, showToast],
+  );
+
+  const handleToggleArchiveProjectType = useCallback(
+    (id: string) => {
+      if (!roleConfig.canManageAdmin) {
+        showToast('Administrator access required to archive project types', 'warning');
+        return;
+      }
+      const target = projectTypes.find((pt) => pt.id === id);
+      if (!target) return;
+      const nextArchived = !target.archived;
+      setProjectTypes((prev) =>
+        prev.map((pt) =>
+          pt.id === id
+            ? {
+                ...pt,
+                archived: nextArchived,
+                updatedAt: PROTOTYPE_TODAY_ISO,
+                updatedBy: currentActorName,
+              }
+            : pt,
+        ),
+      );
+      appendSettingsAudit(
+        'Project Types',
+        `${nextArchived ? 'Archived' : 'Restored'} "${target.name}"`,
+      );
+      showToast(
+        `"${target.name}" ${nextArchived ? 'archived' : 'restored'}`,
+        'success',
+      );
+    },
+    [appendSettingsAudit, currentActorName, projectTypes, roleConfig.canManageAdmin, showToast],
+  );
+
+  const handleDeleteProjectType = useCallback(
+    (id: string) => {
+      if (!roleConfig.canManageAdmin) {
+        showToast('Administrator access required to delete project types', 'warning');
+        return;
+      }
+      const target = projectTypes.find((pt) => pt.id === id);
+      if (!target) return;
+      const inUseCount = projects.filter((p) => p.type === target.name).length;
+      if (inUseCount > 0) {
+        showToast(
+          `Cannot delete "${target.name}" — ${inUseCount} project(s) currently use it`,
+          'warning',
+        );
+        return;
+      }
+      setProjectTypes((prev) => prev.filter((pt) => pt.id !== id));
+      appendSettingsAudit('Project Types', `Deleted unused type "${target.name}"`);
+      showToast(`Deleted "${target.name}"`, 'info');
+    },
+    [appendSettingsAudit, projectTypes, projects, roleConfig.canManageAdmin, showToast],
+  );
+
+  const handleSaveRiskScaleConfig = useCallback(
+    (config: RiskScaleConfig) => {
+      if (!roleConfig.canManageAdmin) {
+        showToast('Administrator access required to update risk scales', 'warning');
+        return;
+      }
+      setRiskScaleConfig(config);
+      appendSettingsAudit(
+        'Risk Scales & Thresholds',
+        `Updated cutoffs to Medium ≥ ${config.mediumThreshold}, High ≥ ${config.highThreshold}`,
+      );
+      showToast('Risk scale thresholds updated across views', 'success');
+    },
+    [appendSettingsAudit, roleConfig.canManageAdmin, showToast],
+  );
+
+  const handleSaveCustomField = useCallback(
+    (field: CustomFieldConfig, mode: 'create' | 'edit') => {
+      if (!roleConfig.canManageAdmin) {
+        showToast('Administrator access required to modify custom fields', 'warning');
+        return;
+      }
+      if (mode === 'create') {
+        setCustomFields((prev) => [...prev, field]);
+        appendSettingsAudit(
+          'Custom Fields',
+          `Added ${field.entity} field "${field.name}" (${field.type})`,
+        );
+        showToast(`Custom field "${field.name}" added`, 'success');
+      } else {
+        setCustomFields((prev) =>
+          prev.map((f) => (f.id === field.id ? field : f)),
+        );
+        appendSettingsAudit(
+          'Custom Fields',
+          `Updated ${field.entity} field "${field.name}"`,
+        );
+        showToast(`Custom field "${field.name}" updated`, 'success');
+      }
+    },
+    [appendSettingsAudit, roleConfig.canManageAdmin, showToast],
+  );
+
+  const handleDeleteCustomField = useCallback(
+    (id: string) => {
+      if (!roleConfig.canManageAdmin) {
+        showToast('Administrator access required to remove custom fields', 'warning');
+        return;
+      }
+      const target = customFields.find((f) => f.id === id);
+      if (!target) return;
+      setCustomFields((prev) => prev.filter((f) => f.id !== id));
+      appendSettingsAudit(
+        'Custom Fields',
+        `Removed ${target.entity} field "${target.name}"`,
+      );
+      showToast(`Removed custom field "${target.name}"`, 'info');
+    },
+    [appendSettingsAudit, customFields, roleConfig.canManageAdmin, showToast],
+  );
+
+  const handleSaveWorkspaceSettings = useCallback(
+    (settings: WorkspaceSettings, sectionLabel: string) => {
+      if (!roleConfig.canManageAdmin) {
+        showToast('Administrator access required to update workspace settings', 'warning');
+        return;
+      }
+      setWorkspaceSettings(settings);
+      appendSettingsAudit(sectionLabel, `Saved ${sectionLabel.toLowerCase()} (prototype only)`);
+      showToast(`${sectionLabel} saved`, 'success');
+    },
+    [appendSettingsAudit, roleConfig.canManageAdmin, showToast],
   );
 
   const handleExportCsv = useCallback(() => {
@@ -1012,9 +2019,13 @@ export default function App() {
       showToast('CSV export is not available in this role', 'warning');
       return;
     }
-    downloadRiskCsv(scopedRisks, projectNameById);
+    downloadRiskCsv(scopedRisks, projectNameById, 'opengrc-risk-register.csv', {
+      projects,
+      projectTypes,
+      riskScaleConfig,
+    });
     showToast('Exported opengrc-risk-register.csv', 'info');
-  }, [projectNameById, roleConfig.canExportRiskCsv, scopedRisks, showToast]);
+  }, [projectNameById, projectTypes, projects, riskScaleConfig, roleConfig.canExportRiskCsv, scopedRisks, showToast]);
 
   const headerMenuItems = useMemo<ActionMenuItem[]>(() => {
     const items: ActionMenuItem[] = [
@@ -1133,6 +2144,43 @@ export default function App() {
       };
     }
 
+    if (activeView === 'issues-actions') {
+      if (roleConfig.issueAccess === 'manage') {
+        return {
+          label: 'New Issue',
+          icon: Plus,
+          onClick: () => setIsCreateIssueOpen(true),
+        };
+      }
+      return undefined;
+    }
+
+    if (activeView === 'team-management' && roleConfig.canManageAdmin) {
+      return {
+        label: 'Invite Member',
+        icon: Plus,
+        onClick: () => setIsInviteMemberOpen(true),
+      };
+    }
+
+    if (
+      activeView === 'reports-analytics' ||
+      activeView === 'my-tasks' ||
+      activeView === 'my-work' ||
+      activeView === 'rcm' ||
+      activeView === 'search'
+    ) {
+      return undefined;
+    }
+
+    if (activeView === 'project-settings' && roleConfig.canManageAdmin) {
+      return {
+        label: 'Add Project Type',
+        icon: Plus,
+        onClick: () => setIsCreateProjectTypeOpen(true),
+      };
+    }
+
     if (previewRole === 'admin') {
       return activeView === 'dashboard'
         ? {
@@ -1188,11 +2236,13 @@ export default function App() {
     previewRole,
     roleConfig.canCreateControlTests,
     roleConfig.canCreateRisk,
+    roleConfig.canManageAdmin,
     roleConfig.canManageControls,
     roleConfig.canManageProjects,
     roleConfig.canSubmitEvidence,
     roleConfig.canUploadEvidence,
     roleConfig.headerPrimaryAction,
+    roleConfig.issueAccess,
     scopedEvidence,
     showToast,
   ]);
@@ -1202,15 +2252,15 @@ export default function App() {
       <EmptyState
         icon={Lock}
         title="Access restricted"
-        description={`${viewLabel} is not available for the ${roleConfig.label} role. Switch roles or return to your dashboard.`}
-        actionLabel="Back to Dashboard"
-        onAction={() => setActiveView('dashboard')}
+        description={`${viewLabel} is not available for the ${roleConfig.label} role. Switch roles or return to ${defaultViewLabel}.`}
+        actionLabel={`Back to ${defaultViewLabel}`}
+        onAction={() => setActiveView(defaultViewId)}
       />
     </section>
   );
 
   const renderActiveView = () => {
-    if (activeView !== 'dashboard' && !allowedViewIds.has(activeView)) {
+    if (!allowedViewIds.has(activeView)) {
       return renderAccessRestricted(currentNavBase.label);
     }
 
@@ -1223,7 +2273,9 @@ export default function App() {
               projects={projects}
               risks={risks}
               controls={controls}
-              issues={issues}
+              issues={scopedIssues}
+              teamMembers={teamMembers}
+              memberAssignedCounts={memberAssignedCounts}
               onOpenAddRisk={() => {
                 if (roleConfig.canCreateRisk) setIsAddRiskOpen(true);
               }}
@@ -1240,24 +2292,57 @@ export default function App() {
             controlTests={scopedControlTests}
             evidence={scopedEvidence}
             assignedTasks={assignedTasks}
-            issues={issues}
+            issues={scopedIssues}
+            projectTypes={projectTypes}
+            riskScaleConfig={riskScaleConfig}
             onNavigate={setActiveView}
             onNotify={(msg) => showToast(msg, 'info')}
             onCreateProject={handleOpenCreateProject}
             onRecordFinding={() => setIsRecordFindingOpen(true)}
           />
         );
+      case 'my-work':
+        if (!allowedViewIds.has('my-work')) {
+          return renderAccessRestricted('My Work');
+        }
+        return (
+          <MyWorkView
+            controlTests={scopedControlTests}
+            projectNameById={projectNameById}
+            currentActorName={currentActorName}
+            canReviewTests={roleConfig.canEditControlTests}
+            canOpenControlTesting={allowedViewIds.has('control-testing')}
+            scopeLabel={roleConfig.controlTestScopeLabel}
+            onToggleReviewNoteStatus={handleToggleReviewNoteStatus}
+            onOpenControlTesting={() => {
+              if (allowedViewIds.has('control-testing')) {
+                setActiveView('control-testing');
+              }
+            }}
+          />
+        );
       case 'projects':
         return (
           <ProjectsView
             projects={projects}
+            objectives={objectives}
+            risks={scopedRisks}
+            controls={scopedControls}
+            controlTests={scopedControlTests}
+            evidence={scopedEvidence}
+            issues={scopedIssues}
             visibleProjectIds={effectiveVisibleProjectIds}
             scopeLabel={roleConfig.projectScopeLabel}
             readOnly={roleConfig.readOnly}
             canManageProjects={roleConfig.canManageProjects}
             allowedViewIds={allowedViewIds}
+            projectTypeOptions={activeProjectTypeNames}
+            ownerOptions={activeOwnerOptions}
             onNavigate={setActiveView}
             onEditProject={handleOpenEditProject}
+            onSaveObjective={handleSaveObjective}
+            onUpdateObjectiveProgress={handleUpdateObjectiveProgress}
+            onDeleteObjective={handleDeleteObjective}
           />
         );
       case 'my-tasks':
@@ -1265,18 +2350,23 @@ export default function App() {
           <MyAssignedTasksView
             tasks={assignedTasks}
             controls={scopedControls}
+            evidenceItems={scopedEvidence}
             onSubmitTask={handleSubmitTask}
-            onOpenEvidenceSubmit={handleOpenEvidenceSubmitFromTask}
+            onSubmitEvidence={handleSubmitEvidence}
           />
         );
       case 'risk-register':
         return (
           <RiskRegisterView
             risks={scopedRisks}
+            projects={scopedProjectsForRole}
+            projectTypes={projectTypes}
             projectNameById={projectNameById}
             scopeLabel={roleConfig.riskScopeLabel}
             readOnly={roleConfig.readOnly}
             canEditRiskTreatment={roleConfig.canEditRiskTreatment}
+            ownerOptions={activeOwnerOptions}
+            riskScaleConfig={riskScaleConfig}
             onUpdateTreatment={handleUpdateTreatment}
           />
         );
@@ -1285,10 +2375,13 @@ export default function App() {
           <RiskAssessmentView
             risks={scopedRisks}
             projects={scopedProjectsForRole}
+            projectTypes={projectTypes}
             projectNameById={projectNameById}
             scopeLabel={roleConfig.riskScopeLabel}
             readOnly={roleConfig.readOnly || !roleConfig.canEditRiskTreatment}
             canEditRiskTreatment={roleConfig.canEditRiskTreatment}
+            ownerOptions={activeOwnerOptions}
+            riskScaleConfig={riskScaleConfig}
             onUpdateTreatment={handleUpdateTreatment}
           />
         );
@@ -1301,6 +2394,8 @@ export default function App() {
             projects={scopedProjectsForRole}
             projectNameById={projectNameById}
             risks={scopedRisks}
+            projectTypes={projectTypes}
+            riskScaleConfig={riskScaleConfig}
             allowedViewIds={allowedViewIds}
             scopeLabel={roleConfig.controlScopeLabel}
             canManageControls={roleConfig.canManageControls}
@@ -1309,6 +2404,36 @@ export default function App() {
             onNavigate={setActiveView}
             onEditControl={handleOpenEditControl}
             onUpdateEffectiveness={handleUpdateControlEffectiveness}
+          />
+        );
+      case 'rcm':
+        if (!allowedViewIds.has('rcm')) {
+          return renderAccessRestricted('Risk Control Matrix');
+        }
+        return (
+          <RiskControlMatrixView
+            risks={scopedRisks}
+            controls={scopedControls}
+            projects={scopedProjectsForRole}
+            projectTypes={projectTypes}
+            projectNameById={projectNameById}
+            riskScaleConfig={riskScaleConfig}
+            rcmMappings={rcmMappings}
+            allowedViewIds={allowedViewIds}
+            canEditMappings={!roleConfig.readOnly && previewRole !== 'business_user'}
+            canImport={
+              !roleConfig.readOnly &&
+              (roleConfig.canManageAdmin || roleConfig.canManageProjects)
+            }
+            canExport={roleConfig.canExportRiskCsv}
+            scopeLabel={roleConfig.projectScopeLabel}
+            onToggleMapping={handleToggleRcmMapping}
+            onApplyImport={handleApplyRcmImport}
+            onDownloadTemplatePreview={handleDownloadRcmTemplatePreview}
+            onSimulateExport={handleSimulateRcmExport}
+            onNavigate={(target) => {
+              if (allowedViewIds.has(target)) setActiveView(target);
+            }}
           />
         );
       case 'control-testing':
@@ -1325,6 +2450,7 @@ export default function App() {
             canEditControlTests={roleConfig.canEditControlTests}
             currentActorName={currentActorName}
             currentRole={previewRole}
+            ownerOptions={activeAllOwnerOptions}
             nextSequenceNumber={nextTestSequenceNumber}
             isCreateModalOpen={
               isCreateTestOpen && roleConfig.canCreateControlTests
@@ -1367,19 +2493,47 @@ export default function App() {
       case 'issues-actions':
         return (
           <IssuesActionsView
-            issues={issues}
+            issues={scopedIssues}
+            projects={scopedProjectsForRole}
+            controls={scopedControls}
+            projectNameById={projectNameById}
+            ownerOptions={activeAllOwnerOptions}
+            reviewedIssueIds={reviewedIssueIds}
             issueAccess={roleConfig.issueAccess}
+            canExportRiskCsv={roleConfig.canExportRiskCsv}
             assignedIssueIds={roleConfig.assignedIssueIds}
+            scopeLabel={roleConfig.projectScopeLabel}
+            currentActorName={currentActorName}
+            nextSequenceNumber={nextIssueSequenceNumber}
+            allowedViewIds={allowedViewIds}
+            isCreateModalOpen={
+              isCreateIssueOpen && roleConfig.issueAccess === 'manage'
+            }
+            onOpenCreateModal={() => setIsCreateIssueOpen(true)}
+            onCloseCreateModal={() => setIsCreateIssueOpen(false)}
+            onSaveIssue={handleSaveIssue}
             onToggleIssueStatus={handleToggleIssueStatus}
+            onToggleIssueReview={handleToggleIssueReview}
+            onNavigate={setActiveView}
             onNotify={(msg) => showToast(msg, 'success')}
           />
         );
       case 'reports-analytics':
         return (
           <ReportsAnalyticsView
+            projects={scopedProjectsForRole}
             risks={scopedRisks}
+            controls={scopedControls}
+            controlTests={scopedControlTests}
+            evidence={scopedEvidence}
+            issues={scopedIssues}
             projectNameById={projectNameById}
+            projectTypes={projectTypes}
+            riskScaleConfig={riskScaleConfig}
             canExportRiskCsv={roleConfig.canExportRiskCsv}
+            allowedViewIds={allowedViewIds}
+            scopeLabel={roleConfig.projectScopeLabel}
+            onNavigate={setActiveView}
             onNotify={(msg) => showToast(msg, 'info')}
           />
         );
@@ -1387,19 +2541,178 @@ export default function App() {
         if (!roleConfig.canManageAdmin) {
           return renderAccessRestricted('Team Management');
         }
-        return <TeamManagementView />;
+        return (
+          <TeamManagementView
+            teamMembers={teamMembers}
+            projects={projects}
+            risks={risks}
+            controls={controls}
+            controlTests={controlTests}
+            evidence={evidence}
+            issues={issues}
+            canManageAdmin={roleConfig.canManageAdmin}
+            isInviteModalOpen={isInviteMemberOpen}
+            onOpenInviteModal={() => setIsInviteMemberOpen(true)}
+            onCloseInviteModal={() => setIsInviteMemberOpen(false)}
+            onInviteMember={handleInviteMember}
+            onUpdateMember={handleUpdateMember}
+            onResendInvite={handleResendInvite}
+            onRevokeInvite={handleRevokeInvite}
+            onToggleMemberStatus={handleToggleMemberStatus}
+            nextSequenceNumber={nextTeamSequenceNumber}
+            onNotify={(msg) => showToast(msg, 'info')}
+          />
+        );
       case 'project-settings':
         if (!roleConfig.canManageAdmin) {
           return renderAccessRestricted('Project Types & Settings');
         }
-        return <ProjectSettingsView onNotify={(msg) => showToast(msg, 'success')} />;
+        return (
+          <ProjectSettingsView
+            projectTypes={projectTypes}
+            projects={projects}
+            riskScaleConfig={riskScaleConfig}
+            customFields={customFields}
+            workspaceSettings={workspaceSettings}
+            settingsAudit={settingsAudit}
+            canManageAdmin={roleConfig.canManageAdmin}
+            isCreateProjectTypeOpen={isCreateProjectTypeOpen}
+            onOpenCreateProjectType={() => setIsCreateProjectTypeOpen(true)}
+            onCloseCreateProjectType={() => setIsCreateProjectTypeOpen(false)}
+            onSaveProjectType={handleSaveProjectType}
+            onToggleArchiveProjectType={handleToggleArchiveProjectType}
+            onDeleteProjectType={handleDeleteProjectType}
+            onSaveRiskScaleConfig={handleSaveRiskScaleConfig}
+            onSaveCustomField={handleSaveCustomField}
+            onDeleteCustomField={handleDeleteCustomField}
+            onSaveWorkspaceSettings={handleSaveWorkspaceSettings}
+            onNotify={(msg) => showToast(msg, 'success')}
+          />
+        );
+      case 'search':
+        if (!canUseGlobalSearch) {
+          return renderAccessRestricted('Global Search');
+        }
+        return (
+          <GlobalSearchView
+            query={submittedSearchQuery}
+            onQueryChange={(next) => {
+              setGlobalSearchQuery(next);
+              setSubmittedSearchQuery(next);
+            }}
+            onSubmitQuery={(next) => {
+              const cleaned = next.trim();
+              setGlobalSearchQuery(next);
+              setSubmittedSearchQuery(cleaned);
+            }}
+            onClearQuery={() => {
+              setGlobalSearchQuery('');
+              setSubmittedSearchQuery('');
+            }}
+            projects={scopedProjectsForRole}
+            risks={scopedRisks}
+            controls={scopedControls}
+            controlTests={scopedControlTests}
+            issues={scopedIssues}
+            projectNameById={projectNameById}
+            projectTypes={projectTypes}
+            riskScaleConfig={riskScaleConfig}
+            allowedViewIds={allowedViewIds}
+            scopeLabel={roleConfig.projectScopeLabel}
+            onNavigate={(target) => {
+              if (!allowedViewIds.has(target)) {
+                setActiveView(defaultViewId);
+                return;
+              }
+              setActiveView(target);
+            }}
+            onRestrictedNavigate={() => {
+              showToast('That record is not accessible in this role', 'warning');
+              setActiveView(defaultViewId);
+            }}
+          />
+        );
       default:
         return null;
     }
   };
 
+  if (inviteRoute) {
+    return (
+      <>
+        <AcceptInvitationView
+          key={inviteRoute}
+          initialState={inviteRoute}
+          onAcceptInvitation={({ email, fullName }) => {
+            showToast(
+              `Invitation preview accepted for ${fullName} (${email}) — no real account created`,
+              'info',
+            );
+          }}
+          onGoToLogin={() => {
+            try {
+              window.history.replaceState(
+                null,
+                '',
+                `${window.location.pathname}${window.location.search}#login`,
+              );
+            } catch {
+              // Ignore history restrictions
+            }
+            setInviteRoute(null);
+            setIsSignedOut(true);
+          }}
+        />
+        {toast && (
+          <ToastBanner
+            message={toast.message}
+            tone={toast.tone}
+            onDismiss={() => setToast(null)}
+          />
+        )}
+      </>
+    );
+  }
+
+  if (isSignedOut) {
+    return (
+      <>
+        <LoginView
+          defaultEmail={DEMO_LOGIN_EMAIL}
+          onSignIn={({ email }) => {
+            try {
+              if (window.location.hash === '#login') {
+                window.history.replaceState(
+                  null,
+                  '',
+                  window.location.pathname + window.location.search,
+                );
+              }
+            } catch {
+              // Ignore history restrictions
+            }
+            setPreviewRole('admin');
+            setActiveView('dashboard');
+            setIsSignedOut(false);
+            showToast(
+              `Signed in to Admin prototype preview as ${email} (simulated login)`,
+              'info',
+            );
+          }}
+        />
+        {toast && (
+          <ToastBanner
+            message={toast.message}
+            tone={toast.tone}
+            onDismiss={() => setToast(null)}
+          />
+        )}
+      </>
+    );
+  }
+
   return (
-    <div className="flex min-h-screen w-full gap-4 bg-[#F4F6F5] p-3 text-[#141F1A] sm:p-4">
+    <div className="flex w-full items-start gap-4 bg-[#F4F6F5] p-3 text-[#141F1A] sm:p-4">
       <Sidebar
         activeView={activeView}
         onSelectView={setActiveView}
@@ -1415,6 +2728,46 @@ export default function App() {
         <PageHeader
           sectionLabel={currentSection}
           title={currentTitle}
+          searchSlot={
+            canUseGlobalSearch ? (
+              <>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setSubmittedSearchQuery(globalSearchQuery.trim());
+                    setActiveView('search');
+                  }}
+                  className="hidden xl:block"
+                >
+                  <FilterSearchInput
+                    value={globalSearchQuery}
+                    onChange={(next) => {
+                      setGlobalSearchQuery(next);
+                      if (next === '') {
+                        setSubmittedSearchQuery('');
+                      }
+                    }}
+                    placeholder="Search records..."
+                    ariaLabel="Search records"
+                    className="relative flex h-9 w-[220px] items-center rounded-xl border border-[#DFE6E2] bg-[#F6F8F7] transition-colors focus-within:border-[#118253] focus-within:bg-white 2xl:w-[260px]"
+                    inputClassName="h-9 w-full rounded-xl bg-transparent pl-9 pr-8 text-[12.5px] text-[#141F1A] placeholder-[#788780] focus:outline-none"
+                  />
+                </form>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubmittedSearchQuery(globalSearchQuery.trim());
+                    setActiveView('search');
+                  }}
+                  aria-label="Open Global Search"
+                  title="Search records..."
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E2E8E5] bg-[#F8FAF9] text-[#1F2C26] transition-colors hover:border-[#118253]/40 hover:bg-[#ECF7F1] hover:text-[#118253] focus-visible:outline-2 focus-visible:outline-[#118253] xl:hidden"
+                >
+                  <Search className="h-4 w-4" strokeWidth={1.9} />
+                </button>
+              </>
+            ) : undefined
+          }
           primaryAction={headerPrimaryAction}
           menuItems={headerMenuItems}
           profileSlot={
@@ -1428,7 +2781,7 @@ export default function App() {
 
         <main
           key={`${previewRole}-${activeView}`}
-          className="animate-panel-enter mx-auto w-full max-w-[1440px] flex-1 pb-6"
+          className="animate-panel-enter mx-auto w-full max-w-[1440px] pb-3 sm:pb-4 lg:pb-6"
         >
           {renderActiveView()}
         </main>
@@ -1440,6 +2793,10 @@ export default function App() {
         onCreateRisk={handleCreateRisk}
         nextSequenceNumber={nextSequenceNumber}
         availableProjects={scopedProjectsForRole}
+        availableControls={scopedControls}
+        ownerOptions={activeOwnerOptions}
+        riskScaleConfig={riskScaleConfig}
+        projectTypes={projectTypes}
       />
 
       <CreateProjectDemoModal
@@ -1447,6 +2804,9 @@ export default function App() {
         mode={editingProject ? 'edit' : 'create'}
         initialProject={editingProject}
         nextSequenceNumber={nextProjectSequenceNumber}
+        projectTypeConfigs={projectTypes}
+        ownerOptions={activeOwnerOptions}
+        customFields={customFields}
         onClose={() => {
           setIsProjectModalOpen(false);
           setEditingProject(null);
@@ -1461,6 +2821,7 @@ export default function App() {
         nextSequenceNumber={nextControlSequenceNumber}
         availableProjects={scopedProjectsForRole}
         existingCodes={existingControlCodes}
+        ownerOptions={activeOwnerOptions}
         onClose={() => {
           setIsControlModalOpen(false);
           setEditingControl(null);
@@ -1478,13 +2839,26 @@ export default function App() {
       <ConfirmDialog
         isOpen={isLogoutDialogOpen}
         title="Sign out of prototype?"
-        description="This is a static frontend prototype with no live authentication session. Confirming will reset the view back to the Dashboard."
+        description="This is a static frontend prototype with no live authentication session. Confirming will show the prototype Login screen."
         confirmLabel="Sign out"
         destructive
         onCancel={() => setIsLogoutDialogOpen(false)}
         onConfirm={() => {
+          try {
+            window.history.replaceState(
+              null,
+              '',
+              `${window.location.pathname}${window.location.search}#login`,
+            );
+          } catch {
+            // Ignore history restrictions
+          }
           setIsLogoutDialogOpen(false);
+          setInviteRoute(null);
+          setGlobalSearchQuery('');
+          setSubmittedSearchQuery('');
           setActiveView('dashboard');
+          setIsSignedOut(true);
           showToast('Signed out of prototype preview', 'info');
         }}
       />
@@ -1492,23 +2866,37 @@ export default function App() {
       <ConfirmDialog
         isOpen={isResetDialogOpen}
         title="Reset sample data?"
-        description="Restore Risks, Projects, Controls, Control Tests, Evidence, Assigned Tasks, and Issues back to the original OpenGRC placeholder dataset."
+        description="Restore Risks, Projects, Objectives, Controls, RCM Mappings, Control Tests, Evidence, Assigned Tasks, Issues, Team Members, Project Types, Risk Scales, and Workspace Settings back to the original OpenGRC placeholder dataset."
         confirmLabel="Reset data"
         destructive
         onCancel={() => setIsResetDialogOpen(false)}
         onConfirm={() => {
           setRisks(INITIAL_RISKS);
           setProjects(INITIAL_PROJECTS);
+          setObjectives(INITIAL_OBJECTIVES);
           setControls(INITIAL_CONTROLS);
+          setRcmMappings(
+            buildInitialRcmMappings(INITIAL_RISKS, INITIAL_CONTROLS),
+          );
           setControlTests(INITIAL_CONTROL_TESTS);
           setEvidence(INITIAL_EVIDENCE);
           setAssignedTasks(INITIAL_ASSIGNED_TASKS);
           setIssues(INITIAL_ISSUES);
+          setReviewedIssueIds(INITIAL_REVIEWED_ISSUE_IDS);
+          setTeamMembers(INITIAL_TEAM);
+          setProjectTypes(INITIAL_PROJECT_TYPES);
+          setRiskScaleConfig(INITIAL_RISK_SCALE_CONFIG);
+          setCustomFields(INITIAL_CUSTOM_FIELDS);
+          setWorkspaceSettings(INITIAL_WORKSPACE_SETTINGS);
+          setSettingsAudit(INITIAL_SETTINGS_AUDIT);
           setCreatedByPmIds([]);
           setIsCreateTestOpen(false);
           setIsUploadEvidenceOpen(false);
           setPreselectedEvidenceSubmitId(null);
           setIsRecordFindingOpen(false);
+          setIsCreateIssueOpen(false);
+          setIsInviteMemberOpen(false);
+          setIsCreateProjectTypeOpen(false);
           setIsResetDialogOpen(false);
           showToast('Sample data restored', 'info');
         }}

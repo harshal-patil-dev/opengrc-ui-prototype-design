@@ -6,15 +6,26 @@ import {
   ShieldAlert,
   X,
 } from 'lucide-react';
-import type { RiskItem, RiskSeverity, TreatmentStatus } from '../types/grc';
+import type {
+  ProjectItem,
+  ProjectTypeConfig,
+  RiskItem,
+  RiskScaleConfig,
+  RiskSeverity,
+  TreatmentStatus,
+} from '../types/grc';
 import {
+  DEFAULT_RISK_SCALE_CONFIG,
   IMPACT_LABELS,
   LIKELIHOOD_LABELS,
   RISK_CATEGORIES,
   RISK_OWNERS,
   calculateRiskScore,
   formatShortDate,
+  getRiskSeverityFromScore,
+  getShortScaleLabel,
   isRiskOverdue,
+  resolveRiskScaleForProject,
 } from '../utils/risk';
 import { EmptyState, StatusBadge } from './ui/DesignSystem';
 import type { BadgeTone } from './ui/DesignSystem';
@@ -27,10 +38,14 @@ import type { ActiveFilterChip } from './ui/CompactFilterToolbar';
 
 interface RiskRegisterViewProps {
   risks: RiskItem[];
+  projects?: ProjectItem[];
+  projectTypes?: ProjectTypeConfig[];
   projectNameById: Map<string, string>;
   scopeLabel?: string;
   readOnly?: boolean;
   canEditRiskTreatment: boolean;
+  ownerOptions?: string[];
+  riskScaleConfig?: RiskScaleConfig;
   onUpdateTreatment: (id: string, treatment: TreatmentStatus) => void;
 }
 
@@ -60,12 +75,28 @@ const TREATMENT_TONE: Record<TreatmentStatus, BadgeTone> = {
 
 export function RiskRegisterView({
   risks,
+  projects = [],
+  projectTypes,
   projectNameById,
   scopeLabel,
   readOnly = false,
   canEditRiskTreatment,
+  ownerOptions: ownerOptionsProp,
+  riskScaleConfig = DEFAULT_RISK_SCALE_CONFIG,
   onUpdateTreatment,
 }: RiskRegisterViewProps) {
+  const scaleByProjectId = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof resolveRiskScaleForProject>>();
+    for (const p of projects) {
+      map.set(p.id, resolveRiskScaleForProject(p, projectTypes, riskScaleConfig));
+    }
+    return map;
+  }, [projectTypes, projects, riskScaleConfig]);
+  const getScaleForRisk = (projectId: string) =>
+    scaleByProjectId.get(projectId) ?? {
+      config: riskScaleConfig,
+      source: 'global' as const,
+    };
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | TreatmentStatus>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
@@ -104,19 +135,29 @@ export function RiskRegisterView({
   }, [risks]);
 
   const ownerOptions = useMemo(() => {
-    const merged = new Set<string>(RISK_OWNERS);
+    const base =
+      ownerOptionsProp && ownerOptionsProp.length > 0
+        ? ownerOptionsProp
+        : RISK_OWNERS;
+    const merged = new Set<string>(base);
     risks.forEach((r) => merged.add(r.owner));
     return Array.from(merged).sort((a, b) => a.localeCompare(b));
-  }, [risks]);
+  }, [ownerOptionsProp, risks]);
 
   const kpiSummary = useMemo(() => {
     const total = risks.length;
-    const high = risks.filter((r) => r.severity === 'High').length;
+    const high = risks.filter(
+      (r) =>
+        getRiskSeverityFromScore(
+          calculateRiskScore(r.likelihood, r.impact),
+          (scaleByProjectId.get(r.projectId)?.config ?? riskScaleConfig),
+        ) === 'High',
+    ).length;
     const inProgress = risks.filter((r) => r.treatment === 'In Progress').length;
     const completed = risks.filter((r) => r.treatment === 'Completed').length;
     const overdue = risks.filter((r) => isRiskOverdue(r)).length;
     return { total, high, inProgress, completed, overdue };
-  }, [risks]);
+  }, [riskScaleConfig, risks, scaleByProjectId]);
 
   const sortLabels: Record<SortOption, string> = {
     'due-asc': 'Due Date ↑',
@@ -270,7 +311,7 @@ export function RiskRegisterView({
         <CompactStatCard
           label="High Severity"
           value={kpiSummary.high}
-          sublabel="Inherent score 15–25"
+          sublabel={`Inherent score ${riskScaleConfig.highThreshold}–25`}
         />
         <CompactStatCard
           label="In Progress"
@@ -446,19 +487,19 @@ export function RiskRegisterView({
                     <th className="w-[14%] py-2.5 pl-3.5 pr-2 lg:w-[12%] lg:pl-5">
                       Risk / Project
                     </th>
-                    <th className="w-[42%] px-2.5 py-2.5 lg:w-[30%]">
+                    <th className="w-[38%] px-2.5 py-2.5 lg:w-[30%]">
                       Description
                     </th>
                     <th className="hidden px-2.5 py-2.5 lg:table-cell lg:w-[14%]">
                       Owner
                     </th>
-                    <th className="w-[13%] px-2 py-2.5 lg:w-[13%]">
+                    <th className="w-[18%] px-2 py-2.5 lg:w-[13%]">
                       Inherent
                     </th>
                     <th className="w-[15%] px-2 py-2.5 lg:w-[15%]">
                       Treatment
                     </th>
-                    <th className="w-[16%] py-2.5 pl-1.5 pr-3.5 text-right lg:w-[16%] lg:pr-5">
+                    <th className="w-[15%] py-2.5 pl-1.5 pr-3.5 text-right lg:w-[16%] lg:pr-5">
                       Due Date
                     </th>
                   </tr>
@@ -466,6 +507,11 @@ export function RiskRegisterView({
                 <tbody className="divide-y divide-[#EEF2F0] text-[12.5px]">
                   {paginatedRisks.map((risk) => {
                     const score = calculateRiskScore(risk.likelihood, risk.impact);
+                    const resolvedScale = getScaleForRisk(risk.projectId);
+                    const severity = getRiskSeverityFromScore(
+                      score,
+                      resolvedScale.config,
+                    );
                     const overdue = isRiskOverdue(risk);
                     const projectName =
                       projectNameById.get(risk.projectId) ?? risk.projectId;
@@ -532,11 +578,11 @@ export function RiskRegisterView({
                             className="flex flex-col items-start gap-0.5"
                           >
                             <StatusBadge
-                              label={risk.severity}
-                              tone={SEVERITY_TONE[risk.severity]}
+                              label={severity}
+                              tone={SEVERITY_TONE[severity]}
                               className="px-2 py-0 text-[11px] leading-[18px]"
                             />
-                            <span className="font-mono text-[11px] text-[#5C6B64] tabular-nums">
+                            <span className="whitespace-nowrap font-mono text-[11px] text-[#5C6B64] tabular-nums">
                               {score}/25 · L{risk.likelihood}×I{risk.impact}
                             </span>
                           </div>
@@ -578,6 +624,11 @@ export function RiskRegisterView({
             <div className="divide-y divide-[#EEF2F0] md:hidden">
               {paginatedRisks.map((risk) => {
                 const score = calculateRiskScore(risk.likelihood, risk.impact);
+                const resolvedScale = getScaleForRisk(risk.projectId);
+                const severity = getRiskSeverityFromScore(
+                  score,
+                  resolvedScale.config,
+                );
                 const overdue = isRiskOverdue(risk);
                 const projectName =
                   projectNameById.get(risk.projectId) ?? risk.projectId;
@@ -605,8 +656,8 @@ export function RiskRegisterView({
                         </span>
                       </div>
                       <StatusBadge
-                        label={risk.severity}
-                        tone={SEVERITY_TONE[risk.severity]}
+                        label={severity}
+                        tone={SEVERITY_TONE[severity]}
                         className="px-2 py-0 text-[11px] leading-[18px]"
                       />
                     </div>
@@ -731,6 +782,11 @@ export function RiskRegisterView({
           selectedRisk.likelihood,
           selectedRisk.impact,
         );
+        const resolvedScale = getScaleForRisk(selectedRisk.projectId);
+        const inherentSeverity = getRiskSeverityFromScore(
+          inherentScore,
+          resolvedScale.config,
+        );
         const overdue = isRiskOverdue(selectedRisk);
         const projectName =
           projectNameById.get(selectedRisk.projectId) ?? selectedRisk.projectId;
@@ -748,7 +804,7 @@ export function RiskRegisterView({
               onClick={() => setSelectedRiskId(null)}
               aria-label="Close risk details backdrop"
             />
-            <div className="relative z-10 flex max-h-[90vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
+            <div className="relative z-10 flex max-h-[90dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
               <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E5EAE7] px-5 py-4 sm:px-6">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -781,13 +837,23 @@ export function RiskRegisterView({
                 {/* Inherent Risk Rating */}
                 <section className="rounded-xl border border-[#ECEFED] bg-[#FAFBFB] p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#52615A]">
-                      Inherent Risk
-                    </h3>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#52615A]">
+                        Inherent Risk
+                      </h3>
+                      {resolvedScale.source === 'project-type' && (
+                        <span
+                          title={`Uses custom risk scale override from ${resolvedScale.projectTypeName} (Medium ≥ ${resolvedScale.config.mediumThreshold}, High ≥ ${resolvedScale.config.highThreshold})`}
+                          className="rounded-md border border-[#D4DCF5] bg-[#EEF2FF] px-1.5 py-0.5 text-[10px] font-semibold text-[#374EA2]"
+                        >
+                          {resolvedScale.projectTypeName} scale ({resolvedScale.config.mediumThreshold}/{resolvedScale.config.highThreshold})
+                        </span>
+                      )}
+                    </div>
                     <div className="flex items-center gap-2">
                       <StatusBadge
-                        label={selectedRisk.severity}
-                        tone={SEVERITY_TONE[selectedRisk.severity]}
+                        label={inherentSeverity}
+                        tone={SEVERITY_TONE[inherentSeverity]}
                       />
                       <span className="font-mono text-[12.5px] font-semibold text-[#141F1A] tabular-nums">
                         {inherentScore}/25
@@ -801,7 +867,11 @@ export function RiskRegisterView({
                         L{selectedRisk.likelihood} / 5
                       </dd>
                       <dd className="text-[11px] text-[#6C7B74]">
-                        {LIKELIHOOD_LABELS[selectedRisk.likelihood]?.split(' — ')[1] ?? ''}
+                        {getShortScaleLabel(
+                          selectedRisk.likelihood,
+                          resolvedScale.config.likelihoodLabels,
+                          LIKELIHOOD_LABELS,
+                        )}
                       </dd>
                     </div>
                     <div>
@@ -810,7 +880,11 @@ export function RiskRegisterView({
                         I{selectedRisk.impact} / 5
                       </dd>
                       <dd className="text-[11px] text-[#6C7B74]">
-                        {IMPACT_LABELS[selectedRisk.impact]?.split(' — ')[1] ?? ''}
+                        {getShortScaleLabel(
+                          selectedRisk.impact,
+                          resolvedScale.config.impactLabels,
+                          IMPACT_LABELS,
+                        )}
                       </dd>
                     </div>
                     <div>

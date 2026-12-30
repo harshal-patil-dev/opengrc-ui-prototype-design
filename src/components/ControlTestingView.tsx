@@ -50,6 +50,7 @@ interface ControlTestingViewProps {
   canEditControlTests: boolean;
   currentActorName: string;
   currentRole: 'admin' | 'project_manager' | 'auditor' | 'viewer' | 'business_user';
+  ownerOptions?: string[];
   nextSequenceNumber: number;
   isCreateModalOpen: boolean;
   onCloseCreateModal: () => void;
@@ -105,6 +106,7 @@ interface TestFormModalProps {
   evidence: EvidenceItem[];
   nextSequenceNumber: number;
   currentActorName: string;
+  ownerOptions?: string[];
   onClose: () => void;
   onSave: (test: ControlTestItem, mode: 'create' | 'edit') => void;
 }
@@ -118,14 +120,19 @@ function ControlTestFormModal({
   evidence,
   nextSequenceNumber,
   currentActorName,
+  ownerOptions,
   onClose,
   onSave,
 }: TestFormModalProps) {
+  const effectiveOwners = useMemo(
+    () => (ownerOptions && ownerOptions.length > 0 ? ownerOptions : Array.from(RISK_OWNERS)),
+    [ownerOptions],
+  );
   const [controlId, setControlId] = useState('');
   const [projectIds, setProjectIds] = useState<string[]>([]);
   const [cycle, setCycle] = useState<string>(TEST_CYCLES[0]);
   const [testingRound, setTestingRound] = useState<number>(1);
-  const [tester, setTester] = useState<string>(RISK_OWNERS[0]);
+  const [tester, setTester] = useState<string>(effectiveOwners[0] ?? RISK_OWNERS[0]);
   const [sampleSize, setSampleSize] = useState<number>(10);
   const [sampleDetails, setSampleDetails] = useState('');
   const [result, setResult] = useState<ControlTestResult>('Not Tested');
@@ -193,7 +200,7 @@ function ControlTestFormModal({
       );
       setCycle(TEST_CYCLES[0]);
       setTestingRound(1);
-      setTester(currentActorName || RISK_OWNERS[0]);
+      setTester(currentActorName || effectiveOwners[0] || RISK_OWNERS[0]);
       setSampleSize(15);
       setSampleDetails('');
       setResult('Not Tested');
@@ -212,6 +219,7 @@ function ControlTestFormModal({
     availableProjectIds,
     controls,
     currentActorName,
+    effectiveOwners,
     initialTest,
     isOpen,
     mode,
@@ -347,7 +355,9 @@ function ControlTestFormModal({
     handleClose();
   };
 
-  const testerOptions = Array.from(new Set([tester, currentActorName, ...RISK_OWNERS])).filter(Boolean);
+  const testerOptions = Array.from(
+    new Set([tester, currentActorName, ...effectiveOwners]),
+  ).filter(Boolean);
 
   return (
     <div
@@ -366,7 +376,7 @@ function ControlTestFormModal({
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="relative z-10 flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
+        className="relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl"
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E5EAE7] px-5 py-4 sm:px-6">
           <div>
@@ -661,6 +671,7 @@ export function ControlTestingView({
   canEditControlTests,
   currentActorName,
   currentRole,
+  ownerOptions,
   nextSequenceNumber,
   isCreateModalOpen,
   onCloseCreateModal,
@@ -1445,7 +1456,7 @@ export function ControlTestingView({
               aria-label="Close test details backdrop"
               className="fixed inset-0 bg-[#141F1A]/35 backdrop-blur-[1px]"
             />
-            <div className="relative z-10 flex max-h-[90vh] w-full max-w-[600px] flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
+            <div className="relative z-10 flex max-h-[90dvh] w-full max-w-[600px] flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
               <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E5EAE7] px-5 py-4 sm:px-6">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -1791,6 +1802,7 @@ export function ControlTestingView({
         evidence={evidence}
         nextSequenceNumber={nextSequenceNumber}
         currentActorName={currentActorName}
+        ownerOptions={ownerOptions}
         onClose={() => {
           setEditingTest(null);
           onCloseCreateModal();
