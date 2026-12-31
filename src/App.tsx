@@ -24,6 +24,7 @@ import type { InvitationState } from './components/AcceptInvitationView';
 import { DashboardView } from './components/DashboardView';
 import { EvidenceView } from './components/EvidenceView';
 import { GlobalSearchView } from './components/GlobalSearchView';
+import { OrganizationHistoryView } from './components/OrganizationHistoryView';
 import { DEMO_LOGIN_EMAIL, LoginView } from './components/LoginView';
 import {
   IssuesActionsView,
@@ -72,6 +73,11 @@ import {
   INITIAL_TEAM,
   INITIAL_WORKSPACE_SETTINGS,
 } from './data/mockData';
+import {
+  INITIAL_HISTORY_EVENTS,
+  filterHistoryByRoleScope,
+  mergeAndSortHistoryEntries,
+} from './data/historyData';
 import { NAV_ITEMS, NAV_SECTIONS } from './types/grc';
 import type {
   AssignedTaskItem,
@@ -82,6 +88,7 @@ import type {
   ControlTestSampleRow,
   CustomFieldConfig,
   EvidenceItem,
+  HistoryEntry,
   IssueActionItem,
   NavItemId,
   ObjectiveStatus,
@@ -250,6 +257,9 @@ export default function App() {
   );
   const [settingsAudit, setSettingsAudit] = useState<SettingsAuditEntry[]>(
     INITIAL_SETTINGS_AUDIT,
+  );
+  const [historyEvents, setHistoryEvents] = useState<HistoryEntry[]>(
+    INITIAL_HISTORY_EVENTS,
   );
   const [createdByPmIds, setCreatedByPmIds] = useState<string[]>([]);
   const [isAddRiskOpen, setIsAddRiskOpen] = useState(false);
@@ -2564,6 +2574,7 @@ export default function App() {
 
     if (
       activeView === 'reports-analytics' ||
+      activeView === 'history' ||
       activeView === 'my-tasks' ||
       activeView === 'my-work' ||
       activeView === 'rcm' ||
@@ -2658,6 +2669,27 @@ export default function App() {
     </section>
   );
 
+  const allHistoryEntries = useMemo(
+    () =>
+      mergeAndSortHistoryEntries({
+        baseEvents: historyEvents,
+        projects,
+        controlTests,
+        settingsAudit,
+      }),
+    [controlTests, historyEvents, projects, settingsAudit],
+  );
+
+  const scopedHistoryEntries = useMemo(
+    () =>
+      filterHistoryByRoleScope(
+        allHistoryEntries,
+        effectiveVisibleProjectIds,
+        roleConfig.canManageAdmin,
+      ),
+    [allHistoryEntries, effectiveVisibleProjectIds, roleConfig.canManageAdmin],
+  );
+
   const renderActiveView = () => {
     if (!allowedViewIds.has(activeView)) {
       return renderAccessRestricted(currentNavBase.label);
@@ -2730,6 +2762,7 @@ export default function App() {
             controlTests={scopedControlTests}
             evidence={scopedEvidence}
             issues={scopedIssues}
+            historyEntries={scopedHistoryEntries}
             visibleProjectIds={effectiveVisibleProjectIds}
             scopeLabel={roleConfig.projectScopeLabel}
             readOnly={roleConfig.readOnly}
@@ -2767,6 +2800,7 @@ export default function App() {
             canEditRiskTreatment={roleConfig.canEditRiskTreatment}
             ownerOptions={activeOwnerOptions}
             riskScaleConfig={riskScaleConfig}
+            historyEntries={scopedHistoryEntries}
             onUpdateTreatment={handleUpdateTreatment}
           />
         );
@@ -2796,6 +2830,7 @@ export default function App() {
             risks={scopedRisks}
             projectTypes={projectTypes}
             riskScaleConfig={riskScaleConfig}
+            historyEntries={scopedHistoryEntries}
             allowedViewIds={allowedViewIds}
             scopeLabel={roleConfig.controlScopeLabel}
             canManageControls={roleConfig.canManageControls}
@@ -2844,6 +2879,7 @@ export default function App() {
             projects={scopedProjectsForRole}
             projectNameById={projectNameById}
             evidence={scopedEvidence}
+            historyEntries={scopedHistoryEntries}
             allowedViewIds={allowedViewIds}
             scopeLabel={roleConfig.controlTestScopeLabel}
             canCreateControlTests={roleConfig.canCreateControlTests}
@@ -2900,6 +2936,7 @@ export default function App() {
             issues={scopedIssues}
             projects={scopedProjectsForRole}
             controls={scopedControls}
+            historyEntries={scopedHistoryEntries}
             projectNameById={projectNameById}
             ownerOptions={activeAllOwnerOptions}
             reviewedIssueIds={reviewedIssueIds}
@@ -2941,6 +2978,18 @@ export default function App() {
             onNotify={(msg) => showToast(msg, 'info')}
           />
         );
+      case 'history':
+        return (
+          <OrganizationHistoryView
+            entries={scopedHistoryEntries}
+            scopeLabel={
+              roleConfig.canManageAdmin
+                ? 'Organization-wide demo scope'
+                : roleConfig.projectScopeLabel ?? 'Assigned project scope'
+            }
+            isAdmin={roleConfig.canManageAdmin}
+          />
+        );
       case 'team-management':
         if (!roleConfig.canManageAdmin) {
           return renderAccessRestricted('Team Management');
@@ -2979,6 +3028,7 @@ export default function App() {
             customFields={customFields}
             workspaceSettings={workspaceSettings}
             settingsAudit={settingsAudit}
+            historyEntries={allHistoryEntries}
             canManageAdmin={roleConfig.canManageAdmin}
             isCreateProjectTypeOpen={isCreateProjectTypeOpen}
             onOpenCreateProjectType={() => setIsCreateProjectTypeOpen(true)}
@@ -3293,6 +3343,7 @@ export default function App() {
           setCustomFields(INITIAL_CUSTOM_FIELDS);
           setWorkspaceSettings(INITIAL_WORKSPACE_SETTINGS);
           setSettingsAudit(INITIAL_SETTINGS_AUDIT);
+          setHistoryEvents(INITIAL_HISTORY_EVENTS);
           setCreatedByPmIds([]);
           setIsCreateTestOpen(false);
           setIsUploadEvidenceOpen(false);

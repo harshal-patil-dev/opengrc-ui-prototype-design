@@ -21,6 +21,7 @@ import type {
   CustomFieldConfig,
   CustomFieldEntity,
   CustomFieldType,
+  HistoryEntry,
   ProjectItem,
   ProjectTypeConfig,
   RiskScaleConfig,
@@ -28,6 +29,9 @@ import type {
   SettingsAuditEntry,
   WorkspaceSettings,
 } from '../types/grc';
+import { getRecordHistory } from '../data/historyData';
+import { HistoryTimeline, RecordDetailTabs } from './HistoryTimeline';
+import type { RecordDetailTabId } from './HistoryTimeline';
 import {
   DEFAULT_RISK_SCALE_CONFIG,
   formatShortDate,
@@ -51,6 +55,7 @@ interface ProjectSettingsViewProps {
   customFields: CustomFieldConfig[];
   workspaceSettings: WorkspaceSettings;
   settingsAudit: SettingsAuditEntry[];
+  historyEntries?: HistoryEntry[];
   canManageAdmin: boolean;
   isCreateProjectTypeOpen: boolean;
   onOpenCreateProjectType: () => void;
@@ -106,6 +111,7 @@ interface ProjectTypeModalProps {
   initialItem: ProjectTypeConfig | null;
   existingNames: Map<string, string>; // lowercase name -> id
   globalRiskScale: RiskScaleConfig;
+  historyEntries?: HistoryEntry[];
   onClose: () => void;
   onSubmit: (item: ProjectTypeConfig, mode: 'create' | 'edit') => void;
 }
@@ -115,10 +121,12 @@ function ProjectTypeModal({
   initialItem,
   existingNames,
   globalRiskScale,
+  historyEntries = [],
   onClose,
   onSubmit,
 }: ProjectTypeModalProps) {
   const mode = initialItem ? 'edit' : 'create';
+  const [modalTab, setModalTab] = useState<RecordDetailTabId>('details');
   const [name, setName] = useState('');
   const [defaultFramework, setDefaultFramework] = useState('SOC 2 Type II');
   const [slaDays, setSlaDays] = useState('14');
@@ -137,8 +145,17 @@ function ProjectTypeModal({
     scaleOverride?: string;
   }>({});
 
+  const typeHistory = useMemo(
+    () =>
+      initialItem
+        ? getRecordHistory(historyEntries, 'project-type', initialItem.id)
+        : [],
+    [historyEntries, initialItem],
+  );
+
   useEffect(() => {
     if (!isOpen) return;
+    setModalTab('details');
     if (initialItem) {
       setName(initialItem.name);
       setDefaultFramework(initialItem.defaultFramework);
@@ -295,7 +312,45 @@ function ProjectTypeModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="subtle-scroll flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
+        {mode === 'edit' && (
+          <RecordDetailTabs
+            activeTab={modalTab}
+            onTabChange={setModalTab}
+            historyCount={typeHistory.length}
+            idPrefix="project-type-detail"
+          />
+        )}
+
+        {mode === 'edit' && modalTab === 'history' ? (
+          <div
+            id="project-type-detail-panel-history"
+            role="tabpanel"
+            aria-labelledby="project-type-detail-tab-history"
+            className="subtle-scroll animate-content-enter flex-1 overflow-y-auto px-5 py-5 sm:px-6"
+          >
+            <HistoryTimeline
+              entries={typeHistory}
+              variant="compact"
+              showCoverageNote
+              emptyTitle={`No demo history for ${initialItem?.id ?? 'this project type'}`}
+              emptyDescription="No demo sample events have been recorded for this project type template in this prototype."
+            />
+            <div className="mt-5 flex justify-end border-t border-[#EEF2F0] pt-4">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl bg-[#118253] px-4 py-2 text-[13px] font-semibold text-white hover:bg-[#0C6842]"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        ) : (
+        <form
+          id="project-type-detail-panel-details"
+          onSubmit={handleSubmit}
+          className="subtle-scroll animate-content-enter flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6"
+        >
           <FormField id="pt-name" label="Type name" error={errors.name}>
             <input
               id="pt-name"
@@ -518,6 +573,7 @@ function ProjectTypeModal({
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );
@@ -801,6 +857,7 @@ export function ProjectSettingsView({
   customFields,
   workspaceSettings,
   settingsAudit,
+  historyEntries = [],
   canManageAdmin,
   isCreateProjectTypeOpen,
   onOpenCreateProjectType,
@@ -1958,6 +2015,7 @@ export function ProjectSettingsView({
         initialItem={editingProjectType}
         existingNames={existingTypeNames}
         globalRiskScale={riskScaleConfig}
+        historyEntries={historyEntries}
         onClose={() => {
           onCloseCreateProjectType();
           setEditingProjectType(null);

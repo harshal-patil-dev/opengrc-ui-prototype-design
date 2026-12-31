@@ -19,9 +19,13 @@ import type {
   ControlTestSampleRow,
   ControlTestSampleStatus,
   EvidenceItem,
+  HistoryEntry,
   NavItemId,
   ProjectItem,
 } from '../types/grc';
+import { getRecordHistory } from '../data/historyData';
+import { HistoryTimeline, RecordDetailTabs } from './HistoryTimeline';
+import type { RecordDetailTabId } from './HistoryTimeline';
 import { RISK_OWNERS, PROTOTYPE_TODAY_ISO, formatShortDate } from '../utils/risk';
 import {
   COMPLETED_TEST_RESULTS,
@@ -58,6 +62,7 @@ interface ControlTestingViewProps {
   projects: ProjectItem[];
   projectNameById: Map<string, string>;
   evidence: EvidenceItem[];
+  historyEntries?: HistoryEntry[];
   allowedViewIds: Set<NavItemId>;
   scopeLabel?: string;
   canCreateControlTests: boolean;
@@ -1294,6 +1299,7 @@ export function ControlTestingView({
   projects,
   projectNameById,
   evidence,
+  historyEntries = [],
   allowedViewIds,
   scopeLabel,
   canCreateControlTests,
@@ -1321,6 +1327,7 @@ export function ControlTestingView({
   const [pageSize, setPageSize] = useState<number>(5);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [selectedTestId, setSelectedTestId] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<RecordDetailTabId>('details');
   const [editingTest, setEditingTest] = useState<ControlTestItem | null>(null);
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
 
@@ -1343,6 +1350,18 @@ export function ControlTestingView({
     () => tests.find((t) => t.id === selectedTestId) ?? null,
     [tests, selectedTestId],
   );
+
+  const selectedTestHistory = useMemo(
+    () =>
+      selectedTest
+        ? getRecordHistory(historyEntries, 'control-test', selectedTest.id)
+        : [],
+    [historyEntries, selectedTest],
+  );
+
+  useEffect(() => {
+    setDetailTab('details');
+  }, [selectedTestId]);
 
   useEffect(() => {
     if (selectedTestId && !tests.some((t) => t.id === selectedTestId)) {
@@ -2183,7 +2202,37 @@ export function ControlTestingView({
                 </button>
               </div>
 
+              <RecordDetailTabs
+                activeTab={detailTab}
+                onTabChange={setDetailTab}
+                historyCount={selectedTestHistory.length}
+                idPrefix="test-detail"
+              />
+
               <div className="subtle-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
+                {detailTab === 'history' ? (
+                  <div
+                    id="test-detail-panel-history"
+                    role="tabpanel"
+                    aria-labelledby="test-detail-tab-history"
+                    className="animate-content-enter"
+                  >
+                    <HistoryTimeline
+                      entries={selectedTestHistory}
+                      variant="compact"
+                      showCoverageNote
+                      coverageNoteText="Shows curated demo entries and the latest G-04 testing/sign-off metadata on this record (latest edit reason, preparer/reviewer sign-offs, and Effective with Exceptions justification). Intermediate historical edits are not persisted in this prototype."
+                      emptyTitle={`No demo history for ${selectedTest.id}`}
+                      emptyDescription="This control test has no recorded demo sample events or latest sign-off/edit metadata yet."
+                    />
+                  </div>
+                ) : (
+                <div
+                  id="test-detail-panel-details"
+                  role="tabpanel"
+                  aria-labelledby="test-detail-tab-details"
+                  className="animate-content-enter space-y-4"
+                >
                 <dl className="grid grid-cols-2 gap-3.5 rounded-xl border border-[#ECEFED] bg-[#FAFBFB] p-3.5 text-[13px] sm:grid-cols-4">
                   <div>
                     <dt className="text-[11.5px] text-[#6C7B74]">Cycle & Round</dt>
@@ -2918,6 +2967,8 @@ export function ControlTestingView({
                       </p>
                     )}
                   </div>
+                )}
+                </div>
                 )}
               </div>
 

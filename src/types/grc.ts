@@ -18,6 +18,7 @@ export type NavItemId =
   | 'evidence'
   | 'issues-actions'
   | 'reports-analytics'
+  | 'history'
   | 'team-management'
   | 'project-settings'
   | 'search';
@@ -108,6 +109,12 @@ export const NAV_ITEMS: NavItemConfig[] = [
     label: 'Reports & Analytics',
     section: 'workspace',
     description: 'Framework readiness summaries and exportable governance reports',
+  },
+  {
+    id: 'history',
+    label: 'History',
+    section: 'workspace',
+    description: 'Chronological demo activity timeline across workspace records and settings',
   },
   {
     id: 'team-management',
@@ -463,3 +470,39 @@ export interface SettingsAuditEntry {
   updatedAt: string;
   updatedBy: string;
 }
+
+export type HistoryEntityType =
+  | 'project'
+  | 'risk'
+  | 'control'
+  | 'control-test'
+  | 'issue'
+  | 'evidence'
+  | 'project-type'
+  | 'settings';
+
+export type HistoryEventSource = 'demo-seed' | 'metadata' | 'session';
+
+export type HistoryEventTone =
+  | 'success'
+  | 'info'
+  | 'warning'
+  | 'danger'
+  | 'neutral'
+  | 'indigo';
+
+export interface HistoryEntry {
+  id: string;
+  entityType: HistoryEntityType;
+  entityId: string;
+  entityLabel: string;
+  action: string;
+  summary: string;
+  actor: string;
+  timestamp: string;
+  projectIds?: string[];
+  reason?: string;
+  source: HistoryEventSource;
+  tone?: HistoryEventTone;
+}
+

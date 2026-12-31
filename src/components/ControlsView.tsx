@@ -17,6 +17,7 @@ import type {
   ControlTestResult,
   EvidenceItem,
   EvidenceStatus,
+  HistoryEntry,
   NavItemId,
   ProjectItem,
   ProjectTypeConfig,
@@ -24,6 +25,9 @@ import type {
   RiskScaleConfig,
   RiskSeverity,
 } from '../types/grc';
+import { getRecordHistory } from '../data/historyData';
+import { HistoryTimeline, RecordDetailTabs } from './HistoryTimeline';
+import type { RecordDetailTabId } from './HistoryTimeline';
 import {
   CONTROL_EFFECTIVENESS_OPTIONS,
   CONTROL_FREQUENCIES,
@@ -54,6 +58,7 @@ interface ControlsViewProps {
   risks: RiskItem[];
   projectTypes?: ProjectTypeConfig[];
   riskScaleConfig?: RiskScaleConfig;
+  historyEntries?: HistoryEntry[];
   allowedViewIds: Set<NavItemId>;
   scopeLabel?: string;
   canManageControls: boolean;
@@ -119,6 +124,7 @@ export function ControlsView({
   risks,
   projectTypes,
   riskScaleConfig = DEFAULT_RISK_SCALE_CONFIG,
+  historyEntries = [],
   allowedViewIds,
   scopeLabel,
   canManageControls,
@@ -147,11 +153,24 @@ export function ControlsView({
   const [pageSize, setPageSize] = useState<number>(5);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [selectedControlId, setSelectedControlId] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<RecordDetailTabId>('details');
 
   const selectedControl = useMemo(
     () => controls.find((c) => c.id === selectedControlId) ?? null,
     [controls, selectedControlId],
   );
+
+  const selectedControlHistory = useMemo(
+    () =>
+      selectedControl
+        ? getRecordHistory(historyEntries, 'control', selectedControl.id)
+        : [],
+    [historyEntries, selectedControl],
+  );
+
+  useEffect(() => {
+    setDetailTab('details');
+  }, [selectedControlId]);
 
   useEffect(() => {
     if (!selectedControlId) return;
@@ -924,8 +943,37 @@ export function ControlsView({
                 </button>
               </div>
 
+              <RecordDetailTabs
+                activeTab={detailTab}
+                onTabChange={setDetailTab}
+                historyCount={selectedControlHistory.length}
+                idPrefix="control-detail"
+              />
+
               {/* Scrollable Body */}
               <div className="subtle-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
+                {detailTab === 'history' ? (
+                  <div
+                    id="control-detail-panel-history"
+                    role="tabpanel"
+                    aria-labelledby="control-detail-tab-history"
+                    className="animate-content-enter"
+                  >
+                    <HistoryTimeline
+                      entries={selectedControlHistory}
+                      variant="compact"
+                      showCoverageNote
+                      emptyTitle={`No demo history for ${selectedControl.code}`}
+                      emptyDescription="No demo sample events have been seeded for this control record yet. Full change-log persistence is not implemented in this prototype."
+                    />
+                  </div>
+                ) : (
+                <div
+                  id="control-detail-panel-details"
+                  role="tabpanel"
+                  aria-labelledby="control-detail-tab-details"
+                  className="animate-content-enter space-y-4"
+                >
                 {/* Description */}
                 <div>
                   <h3 className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#6C7B74]">
@@ -1234,6 +1282,8 @@ export function ControlsView({
                       </div>
                     )}
                   </div>
+                )}
+                </div>
                 )}
               </div>
 

@@ -7,6 +7,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  HistoryEntry,
   ProjectItem,
   ProjectTypeConfig,
   RiskItem,
@@ -14,6 +15,9 @@ import type {
   RiskSeverity,
   TreatmentStatus,
 } from '../types/grc';
+import { getRecordHistory } from '../data/historyData';
+import { HistoryTimeline, RecordDetailTabs } from './HistoryTimeline';
+import type { RecordDetailTabId } from './HistoryTimeline';
 import {
   DEFAULT_RISK_SCALE_CONFIG,
   IMPACT_LABELS,
@@ -46,6 +50,7 @@ interface RiskRegisterViewProps {
   canEditRiskTreatment: boolean;
   ownerOptions?: string[];
   riskScaleConfig?: RiskScaleConfig;
+  historyEntries?: HistoryEntry[];
   onUpdateTreatment: (id: string, treatment: TreatmentStatus) => void;
 }
 
@@ -83,6 +88,7 @@ export function RiskRegisterView({
   canEditRiskTreatment,
   ownerOptions: ownerOptionsProp,
   riskScaleConfig = DEFAULT_RISK_SCALE_CONFIG,
+  historyEntries = [],
   onUpdateTreatment,
 }: RiskRegisterViewProps) {
   const scaleByProjectId = useMemo(() => {
@@ -105,11 +111,24 @@ export function RiskRegisterView({
   const [pageSize, setPageSize] = useState<number>(5);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [selectedRiskId, setSelectedRiskId] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<RecordDetailTabId>('details');
 
   const selectedRisk = useMemo(
     () => risks.find((r) => r.id === selectedRiskId) ?? null,
     [risks, selectedRiskId],
   );
+
+  const selectedRiskHistory = useMemo(
+    () =>
+      selectedRisk
+        ? getRecordHistory(historyEntries, 'risk', selectedRisk.id)
+        : [],
+    [historyEntries, selectedRisk],
+  );
+
+  useEffect(() => {
+    setDetailTab('details');
+  }, [selectedRiskId]);
 
   // Close Risk Detail modal cleanly on Escape
   useEffect(() => {
@@ -833,7 +852,36 @@ export function RiskRegisterView({
                 </button>
               </div>
 
+              <RecordDetailTabs
+                activeTab={detailTab}
+                onTabChange={setDetailTab}
+                historyCount={selectedRiskHistory.length}
+                idPrefix="risk-detail"
+              />
+
               <div className="subtle-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
+                {detailTab === 'history' ? (
+                  <div
+                    id="risk-detail-panel-history"
+                    role="tabpanel"
+                    aria-labelledby="risk-detail-tab-history"
+                    className="animate-content-enter"
+                  >
+                    <HistoryTimeline
+                      entries={selectedRiskHistory}
+                      variant="compact"
+                      showCoverageNote
+                      emptyTitle={`No demo history for ${selectedRisk.id}`}
+                      emptyDescription="No demo sample events have been seeded for this risk record yet. Real risk-scoring audit history is not stored in this static prototype."
+                    />
+                  </div>
+                ) : (
+                <div
+                  id="risk-detail-panel-details"
+                  role="tabpanel"
+                  aria-labelledby="risk-detail-tab-details"
+                  className="animate-content-enter space-y-4"
+                >
                 {/* Inherent Risk Rating */}
                 <section className="rounded-xl border border-[#ECEFED] bg-[#FAFBFB] p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -993,6 +1041,8 @@ export function RiskRegisterView({
                     </>
                   )}
                 </div>
+                </div>
+                )}
               </div>
 
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#E5EAE7] bg-[#FAFBFB] px-5 py-3.5 sm:px-6">

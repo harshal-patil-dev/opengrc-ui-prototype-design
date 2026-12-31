@@ -18,6 +18,7 @@ import type {
   ControlItem,
   ControlTestItem,
   EvidenceItem,
+  HistoryEntry,
   IssueActionItem,
   NavItemId,
   ObjectiveStatus,
@@ -25,6 +26,9 @@ import type {
   ProjectObjectiveItem,
   RiskItem,
 } from '../types/grc';
+import { getRecordHistory } from '../data/historyData';
+import { HistoryTimeline, RecordDetailTabs } from './HistoryTimeline';
+import type { RecordDetailTabId } from './HistoryTimeline';
 import {
   PROJECT_STATUS_LABELS,
   PROJECT_STATUS_LONG_LABELS,
@@ -65,6 +69,7 @@ interface ProjectsViewProps {
   controlTests?: ControlTestItem[];
   evidence?: EvidenceItem[];
   issues?: IssueActionItem[];
+  historyEntries?: HistoryEntry[];
   visibleProjectIds: 'all' | string[];
   scopeLabel?: string;
   readOnly?: boolean;
@@ -815,6 +820,7 @@ export function ProjectsView({
   controlTests = [],
   evidence = [],
   issues = [],
+  historyEntries = [],
   visibleProjectIds,
   scopeLabel,
   readOnly = false,
@@ -834,6 +840,7 @@ export function ProjectsView({
   const [statusFilter, setStatusFilter] = useState('All');
   const [sortBy, setSortBy] = useState<SortOption>('date-asc');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<RecordDetailTabId>('details');
   const [activeTransition, setActiveTransition] =
     useState<ProjectTransitionOption | null>(null);
   const [isObjectiveModalOpen, setIsObjectiveModalOpen] = useState(false);
@@ -944,11 +951,20 @@ export function ProjectsView({
 
   // Reset stacked modals whenever selected project changes or closes
   useEffect(() => {
+    setDetailTab('details');
     setActiveTransition(null);
     setIsObjectiveModalOpen(false);
     setEditingObjective(null);
     setDeletingObjective(null);
   }, [selectedProjectId]);
+
+  const selectedProjectHistory = useMemo(
+    () =>
+      selectedProject
+        ? getRecordHistory(historyEntries, 'project', selectedProject.id)
+        : [],
+    [historyEntries, selectedProject],
+  );
 
   // Clear selection if role switch hides the selected project
   useEffect(() => {
@@ -1324,8 +1340,38 @@ export function ProjectsView({
               </button>
             </div>
 
+            <RecordDetailTabs
+              activeTab={detailTab}
+              onTabChange={setDetailTab}
+              historyCount={selectedProjectHistory.length}
+              idPrefix="project-detail"
+            />
+
             {/* Scrollable Modal Body */}
             <div className="subtle-scroll flex-1 space-y-5 overflow-y-auto px-5 py-4 sm:px-6">
+              {detailTab === 'history' ? (
+                <div
+                  id="project-detail-panel-history"
+                  role="tabpanel"
+                  aria-labelledby="project-detail-tab-history"
+                  className="animate-content-enter"
+                >
+                  <HistoryTimeline
+                    entries={selectedProjectHistory}
+                    variant="compact"
+                    showCoverageNote
+                    coverageNoteText="Shows curated demo entries and the latest G-03 lifecycle transition metadata recorded on this project. Earlier intermediate transitions are not persisted in this prototype."
+                    emptyTitle={`No demo history for ${selectedProject.id}`}
+                    emptyDescription="This project has no recorded demo sample events or lifecycle transitions in the current session."
+                  />
+                </div>
+              ) : (
+              <div
+                id="project-detail-panel-details"
+                role="tabpanel"
+                aria-labelledby="project-detail-tab-details"
+                className="animate-content-enter space-y-5"
+              >
               {/* Closed project read-only banner */}
               {isSelectedProjectClosed && (
                 <div
@@ -1859,6 +1905,8 @@ export function ProjectsView({
                   })}
                 </div>
               </section>
+              </div>
+              )}
             </div>
 
             {/* Modal Footer */}

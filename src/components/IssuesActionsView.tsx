@@ -15,12 +15,16 @@ import {
 import type { IssueAccessMode } from '../config/roles';
 import type {
   ControlItem,
+  HistoryEntry,
   IssueActionItem,
   IssuePriority,
   IssueStatus,
   NavItemId,
   ProjectItem,
 } from '../types/grc';
+import { getRecordHistory } from '../data/historyData';
+import { HistoryTimeline, RecordDetailTabs } from './HistoryTimeline';
+import type { RecordDetailTabId } from './HistoryTimeline';
 import {
   deriveOpenOrOverdueStatus,
   downloadIssuesCsv,
@@ -47,6 +51,7 @@ interface IssuesActionsViewProps {
   issues: IssueActionItem[];
   projects: ProjectItem[];
   controls: ControlItem[];
+  historyEntries?: HistoryEntry[];
   projectNameById: Map<string, string>;
   ownerOptions: string[];
   reviewedIssueIds: string[];
@@ -468,6 +473,7 @@ export function IssuesActionsView({
   issueAccess,
   canExportRiskCsv,
   assignedIssueIds = [],
+  historyEntries = [],
   scopeLabel,
   currentActorName,
   nextSequenceNumber,
@@ -490,6 +496,7 @@ export function IssuesActionsView({
   const [pageSize, setPageSize] = useState<number>(5);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<RecordDetailTabId>('details');
   const [editingIssue, setEditingIssue] = useState<IssueActionItem | null>(null);
   const [resolutionNoteDraft, setResolutionNoteDraft] = useState('');
 
@@ -505,6 +512,18 @@ export function IssuesActionsView({
     () => issues.find((item) => item.id === selectedIssueId) ?? null,
     [issues, selectedIssueId],
   );
+
+  const selectedIssueHistory = useMemo(
+    () =>
+      selectedIssue
+        ? getRecordHistory(historyEntries, 'issue', selectedIssue.id)
+        : [],
+    [historyEntries, selectedIssue],
+  );
+
+  useEffect(() => {
+    setDetailTab('details');
+  }, [selectedIssueId]);
 
   useEffect(() => {
     if (selectedIssueId && !issues.some((i) => i.id === selectedIssueId)) {
@@ -1345,8 +1364,37 @@ export function IssuesActionsView({
                 </button>
               </div>
 
+              <RecordDetailTabs
+                activeTab={detailTab}
+                onTabChange={setDetailTab}
+                historyCount={selectedIssueHistory.length}
+                idPrefix="issue-detail"
+              />
+
               {/* Body */}
               <div className="subtle-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4">
+                {detailTab === 'history' ? (
+                  <div
+                    id="issue-detail-panel-history"
+                    role="tabpanel"
+                    aria-labelledby="issue-detail-tab-history"
+                    className="animate-content-enter"
+                  >
+                    <HistoryTimeline
+                      entries={selectedIssueHistory}
+                      variant="compact"
+                      showCoverageNote
+                      emptyTitle={`No demo history for ${selectedIssue.id}`}
+                      emptyDescription="No demo sample events have been seeded for this issue record yet. Full remediation audit history is not stored in this static prototype."
+                    />
+                  </div>
+                ) : (
+                <div
+                  id="issue-detail-panel-details"
+                  role="tabpanel"
+                  aria-labelledby="issue-detail-tab-details"
+                  className="animate-content-enter space-y-4"
+                >
                 {/* Lifecycle Progress */}
                 <section className="rounded-xl border border-[#ECEFED] bg-[#FAFBFB] p-3.5">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#52615A]">
@@ -1580,6 +1628,8 @@ export function IssuesActionsView({
                     </p>
                   </div>
                 ) : null}
+                </div>
+                )}
               </div>
 
               {/* Footer */}

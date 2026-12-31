@@ -156,6 +156,7 @@ export const ROLE_CONFIGS: Record<PreviewRole, RolePreviewConfig> = {
       { id: 'evidence', section: 'workspace' },
       { id: 'issues-actions', section: 'workspace' },
       { id: 'reports-analytics', section: 'workspace' },
+      { id: 'history', section: 'workspace' },
       { id: 'team-management', section: 'administration' },
       { id: 'project-settings', section: 'administration' },
     ],
@@ -238,6 +239,7 @@ export const ROLE_CONFIGS: Record<PreviewRole, RolePreviewConfig> = {
       { id: 'evidence', section: 'workspace' },
       { id: 'issues-actions', section: 'workspace' },
       { id: 'reports-analytics', section: 'workspace' },
+      { id: 'history', section: 'workspace' },
     ],
     metrics: [
       { id: 'pm-projects', period: 'Managed scope', value: '4', label: 'Managed Projects', tone: 'default', targetView: 'projects' },
@@ -325,6 +327,7 @@ export const ROLE_CONFIGS: Record<PreviewRole, RolePreviewConfig> = {
       { id: 'evidence', section: 'workspace' },
       { id: 'issues-actions', section: 'workspace' },
       { id: 'reports-analytics', section: 'workspace' },
+      { id: 'history', section: 'workspace' },
     ],
     metrics: [
       { id: 'aud-projects', period: 'Assigned scope', value: '3', label: 'Assigned Audits', tone: 'default', targetView: 'projects' },
@@ -399,6 +402,7 @@ export const ROLE_CONFIGS: Record<PreviewRole, RolePreviewConfig> = {
       { id: 'control-testing', section: 'workspace' },
       { id: 'issues-actions', section: 'workspace' },
       { id: 'reports-analytics', section: 'workspace' },
+      { id: 'history', section: 'workspace' },
     ],
     metrics: [
       { id: 'vw-projects', period: 'Read-only scope', value: '3', label: 'Assigned Projects', tone: 'default', targetView: 'projects' },
