@@ -253,7 +253,7 @@ function InviteMemberModal({
       <div className="animate-modal-enter relative z-10 flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#E5EAE7] bg-white shadow-xl">
         <div className="flex items-start justify-between gap-3 border-b border-[#EEF2F0] px-5 py-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECF7F1] text-[#118253]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECF7F1] text-[#0C6842]">
               <UserPlus className="h-5 w-5" strokeWidth={2} />
             </div>
             <div>
@@ -492,7 +492,7 @@ function InviteMemberModal({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Context for assigned programs, controls, or review expectations..."
-                className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2 text-[13px] text-[#141F1A] placeholder-[#8A9791] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2 text-[13px] text-[#141F1A] placeholder-[#65756E] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
               />
             </FormField>
           </div>
@@ -843,7 +843,7 @@ function MemberDetailModal({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Notes on audit scope, delegation, or review history..."
-                className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2 text-[13px] text-[#141F1A] placeholder-[#8A9791] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-[#F2F4F3]"
+                className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2 text-[13px] text-[#141F1A] placeholder-[#65756E] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:bg-[#F2F4F3]"
               />
             </FormField>
           </div>
@@ -1265,7 +1265,7 @@ export function TeamManagementView({
         ) : (
           <>
             {/* Desktop / Tablet Table (no horizontal scrolling) */}
-            <div className="hidden md:block">
+            <div className="hidden overflow-x-auto subtle-scroll md:block">
               <table className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-[#ECEFED] bg-[#F8FAF9] text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#5C6B64]">

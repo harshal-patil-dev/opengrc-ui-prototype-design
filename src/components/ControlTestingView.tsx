@@ -730,7 +730,7 @@ function ControlTestFormModal({
                     }}
                     placeholder="Document compensating controls, low severity, or why the exception does not affect effectiveness..."
                     aria-required="true"
-                    className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-white px-3.5 py-2 text-[13px] text-[#141F1A] placeholder-[#8A9791] focus:border-[#118253] focus:outline-none"
+                    className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-white px-3.5 py-2 text-[13px] text-[#141F1A] placeholder-[#65756E] focus:border-[#118253] focus:outline-none"
                   />
                 </FormField>
               )}
@@ -755,7 +755,7 @@ function ControlTestFormModal({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Outline test steps performed and observations..."
-              className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2.5 text-[13.5px] text-[#141F1A] placeholder-[#8A9791] focus:border-[#118253] focus:bg-white focus:outline-none"
+              className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2.5 text-[13.5px] text-[#141F1A] placeholder-[#65756E] focus:border-[#118253] focus:bg-white focus:outline-none"
             />
           </FormField>
 
@@ -779,7 +779,7 @@ function ControlTestFormModal({
                 }
               }}
               placeholder="Detail any control exceptions, sample failures, or follow-up items..."
-              className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2.5 text-[13.5px] text-[#141F1A] placeholder-[#8A9791] focus:border-[#118253] focus:bg-white focus:outline-none"
+              className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2.5 text-[13.5px] text-[#141F1A] placeholder-[#65756E] focus:border-[#118253] focus:bg-white focus:outline-none"
             />
           </FormField>
 
@@ -801,7 +801,7 @@ function ControlTestFormModal({
                 }}
                 placeholder="Explain why sample size, due date, or test details are being updated..."
                 aria-required="true"
-                className="w-full resize-none rounded-xl border border-[#F2DCAB] bg-[#FFFBEB] px-3.5 py-2 text-[13px] text-[#141F1A] placeholder-[#8A9791] focus:border-[#B45309] focus:bg-white focus:outline-none"
+                className="w-full resize-none rounded-xl border border-[#F2DCAB] bg-[#FFFBEB] px-3.5 py-2 text-[13px] text-[#141F1A] placeholder-[#65756E] focus:border-[#B45309] focus:bg-white focus:outline-none"
               />
             </FormField>
           )}
@@ -1844,7 +1844,7 @@ export function ControlTestingView({
         ) : (
           <>
             {/* Tablet & Desktop Table — zero horizontal scroll */}
-            <div className="hidden md:block">
+            <div className="hidden overflow-x-auto subtle-scroll md:block">
               <table className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-[#ECEFED] bg-[#F7F9F8] text-[11.5px] font-semibold text-[#5C6B64]">
@@ -2476,7 +2476,7 @@ export function ControlTestingView({
                       )}
 
                       {/* Desktop / Tablet Structured Sample Table */}
-                      <div className="hidden max-h-60 overflow-y-auto rounded-lg border border-[#E5EAE7] bg-white sm:block">
+                      <div className="hidden max-h-60 overflow-x-auto overflow-y-auto subtle-scroll rounded-lg border border-[#E5EAE7] bg-white sm:block">
                         <table className="w-full table-fixed border-collapse text-left text-[12px]">
                           <thead className="sticky top-0 z-10 border-b border-[#ECEFED] bg-[#F7F9F8] text-[11px] font-semibold text-[#5C6B64]">
                             <tr>
@@ -2545,7 +2545,7 @@ export function ControlTestingView({
                                         updateRow(idx, { note: e.target.value })
                                       }
                                       placeholder="Optional attribute note..."
-                                      className="h-7 w-full rounded-md border border-[#DFE6E2] bg-white px-2 text-[11.5px] text-[#141F1A] placeholder-[#8A9791] focus:border-[#118253] focus:outline-none"
+                                      className="h-7 w-full rounded-md border border-[#DFE6E2] bg-white px-2 text-[11.5px] text-[#141F1A] placeholder-[#65756E] focus:border-[#118253] focus:outline-none"
                                     />
                                   ) : (
                                     <span className="text-[11.5px] text-[#52615A]">
@@ -2906,7 +2906,7 @@ export function ControlTestingView({
                               }}
                               placeholder="Document compensating controls or why exceptions do not compromise effectiveness..."
                               aria-required="true"
-                              className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3 py-2 text-[13px] text-[#141F1A] placeholder-[#8A9791] focus:border-[#118253] focus:bg-white focus:outline-none"
+                              className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3 py-2 text-[13px] text-[#141F1A] placeholder-[#65756E] focus:border-[#118253] focus:bg-white focus:outline-none"
                             />
                           </FormField>
                         )}
@@ -2920,7 +2920,7 @@ export function ControlTestingView({
                         value={outcomeNotes}
                         onChange={(e) => setOutcomeNotes(e.target.value)}
                         placeholder="Add testing observations or verification details..."
-                        className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-white px-3 py-2 text-[13px] text-[#141F1A] placeholder-[#8A9791] focus:border-[#118253] focus:outline-none"
+                        className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-white px-3 py-2 text-[13px] text-[#141F1A] placeholder-[#65756E] focus:border-[#118253] focus:outline-none"
                       />
                     </FormField>
 
@@ -2942,7 +2942,7 @@ export function ControlTestingView({
                           if (outcomeError) setOutcomeError('');
                         }}
                         placeholder="Document exceptions or gaps identified during sampling..."
-                        className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-white px-3 py-2 text-[13px] text-[#141F1A] placeholder-[#8A9791] focus:border-[#118253] focus:outline-none"
+                        className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-white px-3 py-2 text-[13px] text-[#141F1A] placeholder-[#65756E] focus:border-[#118253] focus:outline-none"
                       />
                     </FormField>
 

@@ -345,7 +345,7 @@ function ObjectiveFormModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Outline target outcome or verification criteria..."
-              className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2 text-[13px] text-[#141F1A] placeholder-[#8A9791] focus:border-[#118253] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2 text-[13px] text-[#141F1A] placeholder-[#65756E] focus:border-[#118253] focus:bg-white focus:outline-none"
             />
           </FormField>
 
@@ -770,7 +770,7 @@ function ProjectTransitionModal({
                     : 'Explain why this project is moving back to Active...'
                 }
                 aria-required="true"
-                className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2.5 text-[13px] text-[#141F1A] placeholder-[#8A9791] focus:border-[#118253] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2.5 text-[13px] text-[#141F1A] placeholder-[#65756E] focus:border-[#118253] focus:bg-white focus:outline-none"
               />
             </FormField>
           )}

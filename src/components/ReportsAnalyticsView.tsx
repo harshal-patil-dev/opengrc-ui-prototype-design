@@ -5,6 +5,8 @@ import {
   ClipboardCheck,
   Download,
   FileCheck2,
+  FileSpreadsheet,
+  FileText,
   FlaskConical,
   Info,
   Printer,
@@ -407,7 +409,9 @@ export function ReportsAnalyticsView({
         ? Math.round((acceptedEvd / filteredEvidence.length) * 100)
         : 0;
 
-    const openIssues = filteredIssues.filter((i) => i.status !== 'Resolved').length;
+    const openIssues = filteredIssues.filter(
+      (i) => i.status !== 'Resolved' && i.status !== 'Draft',
+    ).length;
     const overdueIssues = filteredIssues.filter((i) => i.status === 'Overdue').length;
 
     return {
@@ -512,6 +516,7 @@ export function ReportsAnalyticsView({
   // Issues breakdowns
   const issueAnalytics = useMemo(() => {
     const byStatus: Record<IssueActionItem['status'], number> = {
+      Draft: 0,
       Overdue: 0,
       Open: 0,
       Resolved: 0,
@@ -642,6 +647,20 @@ export function ReportsAnalyticsView({
     onNotify('Opened print-friendly executive summary view');
   };
 
+  const handleSimulatedWordExport = () => {
+    if (!canExportRiskCsv) return;
+    onNotify(
+      'Prototype notice: Word (.docx) full report generation is backend-owned in Django 5.2 and is not generated in this static preview. No file was downloaded.',
+    );
+  };
+
+  const handleSimulatedExcelExport = () => {
+    if (!canExportRiskCsv) return;
+    onNotify(
+      'Prototype notice: Excel (.xlsx) Issues & Actions export generation is backend-owned in Django 5.2 and is not generated in this static preview. No file was downloaded.',
+    );
+  };
+
   const exportButtonLabel =
     effectiveTab === 'risks'
       ? 'Export Risk CSV'
@@ -659,9 +678,9 @@ export function ReportsAnalyticsView({
     <div className="space-y-4">
       {/* Print-only executive header */}
       <div className="hidden border-b border-[#D2DAD5] pb-3 print:block">
-        <h1 className="text-[20px] font-bold text-[#141F1A]">
+        <h2 className="text-[20px] font-bold text-[#141F1A]">
           OpenGRC — Executive Governance Summary
-        </h1>
+        </h2>
         <p className="mt-0.5 text-[12px] text-[#52615A]">
           Generated from prototype session state · Reference date: {formatShortDate(PROTOTYPE_TODAY_ISO)} · Scope: {scopeLabel ?? 'Visible scope'}
         </p>
@@ -753,10 +772,10 @@ export function ReportsAnalyticsView({
           aria-label="Report filters and actions"
           className="rounded-2xl border border-[#E5EAE7] bg-white px-3.5 py-2.5 shadow-[var(--shadow-panel)]"
         >
-          <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
+          <div className="flex flex-col gap-2.5 2xl:flex-row 2xl:items-center 2xl:justify-between">
             {/* Filters */}
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:flex md:min-w-0 md:flex-1 md:flex-wrap md:items-center">
-              <div className="min-w-0 md:w-auto md:max-w-[260px] md:flex-1">
+            <div className="grid grid-cols-1 gap-2 sm:max-w-[540px] sm:grid-cols-2 2xl:max-w-none 2xl:flex 2xl:shrink-0 2xl:items-center">
+              <div className="min-w-0 2xl:w-[250px]">
                 <label htmlFor="report-project-filter" className="sr-only">
                   Filter report by project
                 </label>
@@ -765,7 +784,7 @@ export function ReportsAnalyticsView({
                   aria-label="Filter report by project"
                   value={projectFilter}
                   onChange={(e) => setProjectFilter(e.target.value)}
-                  className="h-9 w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3 text-[12.5px] font-medium text-[#2A3831] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
+                  className="h-9 w-full min-w-[180px] truncate rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3 pr-8 text-[12.5px] font-medium text-[#2A3831] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
                 >
                   <option value="All">All Visible Projects</option>
                   {projects.map((p) => (
@@ -776,7 +795,7 @@ export function ReportsAnalyticsView({
                 </select>
               </div>
 
-              <div className="min-w-0 md:w-auto md:min-w-[180px]">
+              <div className="min-w-0 2xl:w-[175px]">
                 <label htmlFor="report-date-filter" className="sr-only">
                   Filter report by date range
                 </label>
@@ -785,7 +804,7 @@ export function ReportsAnalyticsView({
                   aria-label="Filter report by date range"
                   value={dateRange}
                   onChange={(e) => setDateRange(e.target.value as DateRangeFilter)}
-                  className="h-9 w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3 text-[12.5px] font-medium text-[#2A3831] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
+                  className="h-9 w-full min-w-[150px] truncate rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3 pr-8 text-[12.5px] font-medium text-[#2A3831] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
                 >
                   {DATE_RANGES.map((dr) => (
                     <option key={dr.id} value={dr.id}>
@@ -797,7 +816,7 @@ export function ReportsAnalyticsView({
             </div>
 
             {/* Actions */}
-            <div className="flex shrink-0 items-center gap-2 sm:justify-end">
+            <div className="flex flex-wrap items-center gap-2 border-t border-[#EEF2F0] pt-2.5 sm:justify-end 2xl:border-t-0 2xl:pt-0">
               <button
                 type="button"
                 onClick={handlePrint}
@@ -808,14 +827,36 @@ export function ReportsAnalyticsView({
               </button>
 
               {canExportActiveTab && (
-                <button
-                  type="button"
-                  onClick={handleExportCurrentCsv}
-                  className="inline-flex min-h-9 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#118253] px-3 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-[#0C6842] sm:flex-none sm:px-3.5 sm:text-[12.5px]"
-                >
-                  <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} />
-                  <span className="truncate">{exportButtonLabel}</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleSimulatedWordExport}
+                    title="Backend-owned in Django 5.2 — no .docx file is generated in this static prototype"
+                    className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DFE6E2] bg-white px-3 py-1.5 text-[12px] font-medium text-[#2A3831] transition-colors hover:border-[#118253]/40 hover:bg-[#ECF7F1] hover:text-[#0C6842] sm:px-3.5 sm:text-[12.5px]"
+                  >
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-[#118253]" strokeWidth={2} />
+                    <span>Export Word Report (.docx)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSimulatedExcelExport}
+                    title="Backend-owned in Django 5.2 — no .xlsx file is generated in this static prototype"
+                    className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DFE6E2] bg-white px-3 py-1.5 text-[12px] font-medium text-[#2A3831] transition-colors hover:border-[#118253]/40 hover:bg-[#ECF7F1] hover:text-[#0C6842] sm:px-3.5 sm:text-[12.5px]"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-[#118253]" strokeWidth={2} />
+                    <span>Export Issues &amp; Actions (.xlsx)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleExportCurrentCsv}
+                    className="inline-flex min-h-9 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#118253] px-3 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-[#0C6842] sm:flex-none sm:px-3.5 sm:text-[12.5px]"
+                  >
+                    <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} />
+                    <span className="truncate">{exportButtonLabel}</span>
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -1395,7 +1436,9 @@ export function ReportsAnalyticsView({
                             ? 'danger'
                             : issue.status === 'Resolved'
                               ? 'success'
-                              : 'info'
+                              : issue.status === 'Draft'
+                                ? 'neutral'
+                                : 'info'
                         }
                       />
                     </div>

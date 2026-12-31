@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Send,
   ShieldCheck,
   X,
 } from 'lucide-react';
@@ -66,6 +67,7 @@ interface IssuesActionsViewProps {
   onOpenCreateModal: () => void;
   onCloseCreateModal: () => void;
   onSaveIssue: (issue: IssueActionItem, mode: 'create' | 'edit') => void;
+  onPublishIssue: (id: string) => void;
   onToggleIssueStatus: (id: string, resolutionNote?: string) => void;
   onToggleIssueReview: (id: string) => void;
   onNavigate: (view: NavItemId) => void;
@@ -88,6 +90,7 @@ const PRIORITY_TONE: Record<IssuePriority, BadgeTone> = {
 };
 
 const STATUS_TONE: Record<IssueStatus, BadgeTone> = {
+  Draft: 'neutral',
   Overdue: 'danger',
   Open: 'info',
   Resolved: 'success',
@@ -100,8 +103,9 @@ const PRIORITY_WEIGHT: Record<IssuePriority, number> = {
 };
 
 const STATUS_WEIGHT: Record<IssueStatus, number> = {
-  Overdue: 3,
-  Open: 2,
+  Overdue: 4,
+  Open: 3,
+  Draft: 2,
   Resolved: 1,
 };
 
@@ -201,8 +205,7 @@ function IssueFormModal({
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const saveWithTarget = (target: 'draft' | 'publish') => {
     const nextErrors: typeof errors = {};
     if (title.trim().length < 5) {
       nextErrors.title = 'Enter a concise action item title (at least 5 characters).';
@@ -223,9 +226,11 @@ function IssueFormModal({
 
     const linkedControl = controls.find((c) => c.id === controlId);
     const derivedStatus: IssueStatus =
-      isEdit && initialIssue?.status === 'Resolved'
-        ? 'Resolved'
-        : deriveOpenOrOverdueStatus(dueDate.trim());
+      target === 'draft'
+        ? 'Draft'
+        : isEdit && initialIssue?.status === 'Resolved'
+          ? 'Resolved'
+          : deriveOpenOrOverdueStatus(dueDate.trim());
 
     const saved: IssueActionItem =
       isEdit && initialIssue
@@ -269,6 +274,13 @@ function IssueFormModal({
 
     onSave(saved, isEdit ? 'edit' : 'create');
     onClose();
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    saveWithTarget(
+      isEdit && initialIssue?.status === 'Draft' ? 'draft' : 'publish',
+    );
   };
 
   return (
@@ -436,12 +448,12 @@ function IssueFormModal({
               value={observation}
               onChange={(e) => setObservation(e.target.value)}
               placeholder="Document finding context, exception details, or planned action steps..."
-              className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2.5 text-[13.5px] text-[#141F1A] placeholder-[#8A9791] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2.5 text-[13.5px] text-[#141F1A] placeholder-[#65756E] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
             />
           </FormField>
         </div>
 
-        <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-[#E5EAE7] bg-[#FAFBFB] px-5 py-3.5 sm:px-6">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[#E5EAE7] bg-[#FAFBFB] px-5 py-3.5 sm:px-6">
           <button
             type="button"
             onClick={onClose}
@@ -449,12 +461,30 @@ function IssueFormModal({
           >
             Cancel
           </button>
+          {(!isEdit || initialIssue?.status === 'Draft') && (
+            <button
+              type="button"
+              disabled={projects.length === 0}
+              onClick={() => saveWithTarget('draft')}
+              className="rounded-xl border border-[#DCE4DF] bg-white px-4 py-2 text-[13.5px] font-semibold text-[#2A3831] transition-colors hover:border-[#118253]/45 hover:bg-[#ECF7F1] hover:text-[#0C6842] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isEdit ? 'Save Draft' : 'Save as Draft'}
+            </button>
+          )}
           <button
-            type="submit"
+            type="button"
             disabled={projects.length === 0}
-            className="rounded-xl bg-[#118253] px-5 py-2 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0C6842] disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={() => saveWithTarget('publish')}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#118253] px-5 py-2 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0C6842] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isEdit ? 'Save Changes' : 'Create Issue'}
+            {!isEdit || initialIssue?.status === 'Draft' ? (
+              <>
+                <Send className="h-3.5 w-3.5" strokeWidth={2.2} />
+                <span>Publish Issue</span>
+              </>
+            ) : (
+              'Save Changes'
+            )}
           </button>
         </div>
       </form>
@@ -482,6 +512,7 @@ export function IssuesActionsView({
   onOpenCreateModal,
   onCloseCreateModal,
   onSaveIssue,
+  onPublishIssue,
   onToggleIssueStatus,
   onToggleIssueReview,
   onNavigate,
@@ -553,16 +584,25 @@ export function IssuesActionsView({
   }, [issues, ownerOptions]);
 
   const kpiStats = useMemo(() => {
+    const draft = issues.filter((i) => i.status === 'Draft').length;
     const open = issues.filter((i) => i.status === 'Open').length;
     const overdue = issues.filter((i) => i.status === 'Overdue').length;
     const resolved = issues.filter((i) => i.status === 'Resolved').length;
     const highOpen = issues.filter(
-      (i) => i.status !== 'Resolved' && i.priority === 'High',
+      (i) => i.status !== 'Resolved' && i.status !== 'Draft' && i.priority === 'High',
     ).length;
     const reviewedCount = issues.filter(
       (i) => reviewedSet.has(i.id) || Boolean(i.reviewedBy),
     ).length;
-    return { total: issues.length, open, overdue, resolved, highOpen, reviewedCount };
+    return {
+      total: issues.length,
+      draft,
+      open,
+      overdue,
+      resolved,
+      highOpen,
+      reviewedCount,
+    };
   }, [issues, reviewedSet]);
 
   const activeSecondaryChips = useMemo<ActiveFilterChip[]>(() => {
@@ -712,9 +752,11 @@ export function IssuesActionsView({
     if (!canManage) return;
     const nextDue = patch.dueDate ?? issue.dueDate;
     const nextStatus: IssueStatus =
-      issue.status === 'Resolved'
-        ? 'Resolved'
-        : deriveOpenOrOverdueStatus(nextDue);
+      issue.status === 'Draft'
+        ? 'Draft'
+        : issue.status === 'Resolved'
+          ? 'Resolved'
+          : deriveOpenOrOverdueStatus(nextDue);
     onSaveIssue(
       {
         ...issue,
@@ -745,7 +787,11 @@ export function IssuesActionsView({
         <CompactStatCard
           label="Total Issues"
           value={kpiStats.total}
-          sublabel={scopeLabel ?? 'Visible scope'}
+          sublabel={
+            kpiStats.draft > 0
+              ? `${kpiStats.draft} draft · ${scopeLabel ?? 'Visible scope'}`
+              : scopeLabel ?? 'Visible scope'
+          }
         />
         <CompactStatCard
           label="Open Actions"
@@ -781,6 +827,7 @@ export function IssuesActionsView({
                 onChange={(v) => setStatusFilter(v as 'All' | IssueStatus)}
                 options={[
                   { value: 'All', label: 'All Statuses' },
+                  { value: 'Draft', label: 'Draft' },
                   { value: 'Overdue', label: 'Overdue' },
                   { value: 'Open', label: 'Open' },
                   { value: 'Resolved', label: 'Resolved' },
@@ -809,6 +856,7 @@ export function IssuesActionsView({
                 onChange={(v) => setStatusFilter(v as 'All' | IssueStatus)}
                 options={[
                   { value: 'All', label: 'All Statuses' },
+                  { value: 'Draft', label: 'Draft' },
                   { value: 'Overdue', label: 'Overdue' },
                   { value: 'Open', label: 'Open' },
                   { value: 'Resolved', label: 'Resolved' },
@@ -957,7 +1005,7 @@ export function IssuesActionsView({
         ) : (
           <>
             {/* Desktop & Tablet Table (Zero horizontal scroll) */}
-            <div className="hidden md:block">
+            <div className="hidden overflow-x-auto subtle-scroll md:block">
               <table className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-[#ECEFED] bg-[#F7F9F8] text-[11px] font-semibold text-[#5C6B64]">
@@ -1085,7 +1133,22 @@ export function IssuesActionsView({
                           className="py-2.5 pl-1.5 pr-4 text-right"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {isAuditor ? (
+                          {item.status === 'Draft' ? (
+                            canManage ? (
+                              <button
+                                type="button"
+                                onClick={() => onPublishIssue(item.id)}
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#118253] px-2.5 py-1 text-[11.5px] font-semibold text-white transition-colors hover:bg-[#0C6842]"
+                              >
+                                <Send className="h-3 w-3" strokeWidth={2.2} />
+                                Publish
+                              </button>
+                            ) : (
+                              <span className="text-[11.5px] text-[#788780]">
+                                Draft
+                              </span>
+                            )
+                          ) : isAuditor ? (
                             <button
                               type="button"
                               onClick={() => onToggleIssueReview(item.id)}
@@ -1202,7 +1265,18 @@ export function IssuesActionsView({
                         >
                           {formatShortDate(item.dueDate)}
                         </span>
-                        {isAuditor ? (
+                        {item.status === 'Draft' ? (
+                          canManage ? (
+                            <button
+                              type="button"
+                              onClick={() => onPublishIssue(item.id)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#118253] px-2.5 py-1 text-[11.5px] font-semibold text-white"
+                            >
+                              <Send className="h-3 w-3" strokeWidth={2.2} />
+                              Publish
+                            </button>
+                          ) : null
+                        ) : isAuditor ? (
                           <button
                             type="button"
                             onClick={() => onToggleIssueReview(item.id)}
@@ -1400,26 +1474,32 @@ export function IssuesActionsView({
                   <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#52615A]">
                     Issue Lifecycle
                   </p>
-                  <div className="mt-2.5 grid grid-cols-3 gap-2 text-center text-[11.5px]">
+                  <div className="mt-2.5 grid grid-cols-2 gap-2 text-center text-[11.5px] sm:grid-cols-4">
                     {[
                       {
-                        label: selectedIssue.status === 'Overdue' ? 'Overdue' : 'Open',
-                        active: true,
+                        label: 'Draft',
                         tone:
-                          selectedIssue.status === 'Overdue'
-                            ? 'border-[#FACAC6] bg-[#FEECEB] text-[#B42318]'
-                            : 'border-[#CBE3D5] bg-[#ECF7F1] text-[#0C6842]',
+                          selectedIssue.status === 'Draft'
+                            ? 'border-[#C8D2CD] bg-[#EEF2F0] text-[#3F4E47]'
+                            : 'border-[#E5EAE7] bg-white text-[#6C7B74]',
+                      },
+                      {
+                        label: selectedIssue.status === 'Overdue' ? 'Overdue' : 'Open',
+                        tone:
+                          selectedIssue.status === 'Draft'
+                            ? 'border-[#E5EAE7] bg-white text-[#6C7B74]'
+                            : selectedIssue.status === 'Overdue'
+                              ? 'border-[#FACAC6] bg-[#FEECEB] text-[#B42318]'
+                              : 'border-[#CBE3D5] bg-[#ECF7F1] text-[#0C6842]',
                       },
                       {
                         label: isReviewed ? 'Reviewed' : 'Audit Review',
-                        active: isReviewed,
                         tone: isReviewed
                           ? 'border-[#CBE3D5] bg-[#ECF7F1] text-[#0C6842]'
                           : 'border-[#E5EAE7] bg-white text-[#6C7B74]',
                       },
                       {
                         label: 'Resolved',
-                        active: selectedIssue.status === 'Resolved',
                         tone:
                           selectedIssue.status === 'Resolved'
                             ? 'border-[#118253] bg-[#118253] text-white'
@@ -1434,6 +1514,11 @@ export function IssuesActionsView({
                       </div>
                     ))}
                   </div>
+                  {selectedIssue.status === 'Draft' && (
+                    <p className="mt-2.5 rounded-lg border border-[#D8E0DC] bg-[#F2F5F3] px-2.5 py-1.5 text-[11.5px] font-medium text-[#3F4E47]">
+                      Unpublished draft. Publishing assigns Open or Overdue status based on the target due date. Draft issues block project closure.
+                    </p>
+                  )}
                   {selectedIssue.id === 'ISS-308' && (
                     <p className="mt-2.5 rounded-lg border border-[#D6DCF2] bg-[#EEF0FA] px-2.5 py-1.5 text-[11.5px] font-medium text-[#3B4A7E]">
                       Synchronized with contributor task <span className="font-mono font-semibold">TSK-102</span>. Resolving or reopening updates both records.
@@ -1607,7 +1692,9 @@ export function IssuesActionsView({
                 </section>
 
                 {/* Resolution Note Input / Display */}
-                {canAct && selectedIssue.status !== 'Resolved' ? (
+                {canAct &&
+                selectedIssue.status !== 'Resolved' &&
+                selectedIssue.status !== 'Draft' ? (
                   <FormField id="detail-resolution-note" label="Resolution note (optional)">
                     <textarea
                       id="detail-resolution-note"
@@ -1615,7 +1702,7 @@ export function IssuesActionsView({
                       value={resolutionNoteDraft}
                       onChange={(e) => setResolutionNoteDraft(e.target.value)}
                       placeholder="Summarize corrective action taken before marking resolved..."
-                      className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3 py-2 text-[13px] text-[#141F1A] placeholder-[#8A9791] focus:border-[#118253] focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3 py-2 text-[13px] text-[#141F1A] placeholder-[#65756E] focus:border-[#118253] focus:bg-white focus:outline-none"
                     />
                   </FormField>
                 ) : selectedIssue.resolutionNote ? (
@@ -1655,62 +1742,85 @@ export function IssuesActionsView({
                 )}
 
                 <div className="flex items-center gap-2">
-                  {isAuditor && (
-                    <button
-                      type="button"
-                      onClick={() => onToggleIssueReview(selectedIssue.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold transition-colors ${
-                        reviewedSet.has(selectedIssue.id)
-                          ? 'border border-[#DFE6E2] bg-white text-[#52615A] hover:bg-[#F3F6F4]'
-                          : 'bg-[#118253] text-white hover:bg-[#0C6842]'
-                      }`}
-                    >
-                      <Check className="h-4 w-4" strokeWidth={2.4} />
-                      {reviewedSet.has(selectedIssue.id)
-                        ? 'Clear Review'
-                        : 'Mark Reviewed'}
-                    </button>
-                  )}
-
-                  {canAct && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onToggleIssueStatus(
-                          selectedIssue.id,
-                          selectedIssue.status === 'Resolved'
-                            ? undefined
-                            : resolutionNoteDraft,
-                        )
-                      }
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold transition-colors ${
-                        selectedIssue.status === 'Resolved'
-                          ? 'border border-[#DFE6E2] bg-white text-[#2A3831] hover:bg-[#F3F6F4]'
-                          : 'bg-[#118253] text-white hover:bg-[#0C6842]'
-                      }`}
-                    >
-                      {selectedIssue.status === 'Resolved' ? (
-                        <>
-                          <RotateCcw className="h-3.5 w-3.5" strokeWidth={2.2} />
-                          Reopen Issue
-                        </>
-                      ) : (
-                        <>
+                  {selectedIssue.status === 'Draft' ? (
+                    canManage ? (
+                      <button
+                        type="button"
+                        onClick={() => onPublishIssue(selectedIssue.id)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#118253] px-4 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-[#0C6842]"
+                      >
+                        <Send className="h-3.5 w-3.5" strokeWidth={2.2} />
+                        Publish Issue
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedIssueId(null)}
+                        className="rounded-xl border border-[#DFE6E2] bg-white px-4 py-2 text-[13px] font-medium text-[#141F1A] hover:bg-[#F3F6F4]"
+                      >
+                        Close
+                      </button>
+                    )
+                  ) : (
+                    <>
+                      {isAuditor && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleIssueReview(selectedIssue.id)}
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold transition-colors ${
+                            reviewedSet.has(selectedIssue.id)
+                              ? 'border border-[#DFE6E2] bg-white text-[#52615A] hover:bg-[#F3F6F4]'
+                              : 'bg-[#118253] text-white hover:bg-[#0C6842]'
+                          }`}
+                        >
                           <Check className="h-4 w-4" strokeWidth={2.4} />
-                          Mark Resolved
-                        </>
+                          {reviewedSet.has(selectedIssue.id)
+                            ? 'Clear Review'
+                            : 'Mark Reviewed'}
+                        </button>
                       )}
-                    </button>
-                  )}
 
-                  {!isAuditor && !canAct && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedIssueId(null)}
-                      className="rounded-xl border border-[#DFE6E2] bg-white px-4 py-2 text-[13px] font-medium text-[#141F1A] hover:bg-[#F3F6F4]"
-                    >
-                      Close
-                    </button>
+                      {canAct && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onToggleIssueStatus(
+                              selectedIssue.id,
+                              selectedIssue.status === 'Resolved'
+                                ? undefined
+                                : resolutionNoteDraft,
+                            )
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold transition-colors ${
+                            selectedIssue.status === 'Resolved'
+                              ? 'border border-[#DFE6E2] bg-white text-[#2A3831] hover:bg-[#F3F6F4]'
+                              : 'bg-[#118253] text-white hover:bg-[#0C6842]'
+                          }`}
+                        >
+                          {selectedIssue.status === 'Resolved' ? (
+                            <>
+                              <RotateCcw className="h-3.5 w-3.5" strokeWidth={2.2} />
+                              Reopen Issue
+                            </>
+                          ) : (
+                            <>
+                              <Check className="h-4 w-4" strokeWidth={2.4} />
+                              Mark Resolved
+                            </>
+                          )}
+                        </button>
+                      )}
+
+                      {!isAuditor && !canAct && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedIssueId(null)}
+                          className="rounded-xl border border-[#DFE6E2] bg-white px-4 py-2 text-[13px] font-medium text-[#141F1A] hover:bg-[#F3F6F4]"
+                        >
+                          Close
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               </div>

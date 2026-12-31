@@ -94,7 +94,9 @@ export function DashboardView({
 
   // Live organization KPIs computed consistently from the prototype dataset
   const liveAdminMetrics = useMemo(() => {
-    const unresolvedIssues = issues.filter((i) => i.status !== 'Resolved').length;
+    const unresolvedIssues = issues.filter(
+      (i) => i.status !== 'Resolved' && i.status !== 'Draft',
+    ).length;
     return roleConfig.metrics.map((metric) => {
       if (metric.id === 'adm-projects') {
         return { ...metric, value: String(projects.length) };

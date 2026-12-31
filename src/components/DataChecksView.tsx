@@ -446,7 +446,7 @@ export function DataChecksView({
         role="note"
         className="flex flex-wrap items-start gap-3 rounded-2xl border border-[#DCE5E0] bg-white px-4 py-3 shadow-[var(--shadow-panel)] sm:px-5"
       >
-        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#ECF7F1] text-[#118253]">
+        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#ECF7F1] text-[#0C6842]">
           <Info className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
@@ -568,7 +568,7 @@ export function DataChecksView({
 
             {/* File Picker */}
             <div className="mt-4 rounded-2xl border-2 border-dashed border-[#CFDAD4] bg-[#FAFBFB] p-5 text-center transition-colors hover:border-[#118253]/50 sm:p-7">
-              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#ECF7F1] text-[#118253]">
+              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#ECF7F1] text-[#0C6842]">
                 <Upload className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
               </div>
               <p className="mt-3 text-[13.5px] font-semibold text-[#141F1A]">
@@ -1049,7 +1049,7 @@ export function DataChecksView({
                   onChange={(e) => setFlaggedQuery(e.target.value)}
                   placeholder="Search row, record ID, column, finding..."
                   aria-label="Search flagged rows"
-                  className="h-9 w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] pl-9 pr-3 text-[13px] text-[#141F1A] placeholder-[#8A9791] focus:border-[#118253] focus:bg-white focus:outline-none"
+                  className="h-9 w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] pl-9 pr-3 text-[13px] text-[#141F1A] placeholder-[#65756E] focus:border-[#118253] focus:bg-white focus:outline-none"
                 />
               </div>
 

@@ -223,7 +223,7 @@ export function Sidebar({
         ) : (
           <label className="relative flex items-center">
             <Search
-              className="pointer-events-none absolute left-3 h-4 w-4 text-[#788780]"
+              className="pointer-events-none absolute left-3 h-4 w-4 text-[#5C6B64]"
               strokeWidth={1.9}
               aria-hidden="true"
             />
@@ -234,13 +234,13 @@ export function Sidebar({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter menu"
               aria-label="Filter navigation menu"
-              className="h-10 w-full rounded-xl border border-[#E7ECE9] bg-[#F6F8F7] pl-9 pr-8 text-[13.5px] text-[#141F1A] placeholder-[#788780] transition-colors focus:border-[#118253]/45 focus:bg-white focus:outline-none"
+              className="h-10 w-full rounded-xl border border-[#E7ECE9] bg-[#F6F8F7] pl-9 pr-8 text-[13.5px] text-[#141F1A] placeholder-[#65756E] transition-colors focus:border-[#118253]/45 focus:bg-white focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 flex h-5 w-5 items-center justify-center rounded-md text-[#788780] hover:bg-[#E5EAE7] hover:text-[#141F1A]"
+                className="absolute right-2.5 flex h-5 w-5 items-center justify-center rounded-md text-[#5C6B64] hover:bg-[#E5EAE7] hover:text-[#141F1A]"
                 aria-label="Clear search"
               >
                 <X className="h-3.5 w-3.5" strokeWidth={2} />

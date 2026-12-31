@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Download,
@@ -26,6 +26,7 @@ import { DataChecksView } from './components/DataChecksView';
 import { EvidenceView } from './components/EvidenceView';
 import { GlobalSearchView } from './components/GlobalSearchView';
 import { OrganizationHistoryView } from './components/OrganizationHistoryView';
+import { NotFoundView } from './components/NotFoundView';
 import { DEMO_LOGIN_EMAIL, LoginView } from './components/LoginView';
 import {
   IssuesActionsView,
@@ -194,6 +195,19 @@ export default function App() {
     }
     return true;
   });
+  const [notFoundPath, setNotFoundPath] = useState<string | null>(() => {
+    try {
+      const h = window.location.hash;
+      if (!h || h === '#' || h === '#login' || h === '#invite' || h.startsWith('#invite?')) {
+        return null;
+      }
+      const slug = h.replace(/^#\/?/, '').split('?')[0].trim();
+      const known = NAV_ITEMS.some((item) => item.id === slug);
+      return known ? null : h;
+    } catch {
+      return null;
+    }
+  });
   const [inviteRoute, setInviteRoute] = useState<InvitationState | null>(() => {
     try {
       const h = window.location.hash;
@@ -208,6 +222,26 @@ export default function App() {
     return null;
   });
 
+  const inviteRouteRef = useRef<InvitationState | null>(inviteRoute);
+  useEffect(() => {
+    inviteRouteRef.current = inviteRoute;
+  }, [inviteRoute]);
+
+  const clearNotFoundHash = useCallback(() => {
+    setNotFoundPath(null);
+    try {
+      if (window.location.hash && window.location.hash !== '#login') {
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${window.location.search}`,
+        );
+      }
+    } catch {
+      // Ignore history restrictions
+    }
+  }, []);
+
   useEffect(() => {
     const syncHash = () => {
       const h = window.location.hash;
@@ -219,10 +253,26 @@ export default function App() {
               ? 'invalid'
               : 'valid',
         );
+        setNotFoundPath(null);
         setIsSignedOut(false);
       } else if (h === '#login' || h === '') {
         setInviteRoute(null);
+        setNotFoundPath(null);
         setIsSignedOut(true);
+      } else {
+        const slug = h.replace(/^#\/?/, '').split('?')[0].trim();
+        const match = NAV_ITEMS.find((item) => item.id === slug);
+        if (match) {
+          setInviteRoute(null);
+          setNotFoundPath(null);
+          setActiveView(match.id);
+        } else {
+          if (inviteRouteRef.current) {
+            setIsSignedOut(true);
+          }
+          setInviteRoute(null);
+          setNotFoundPath(h);
+        }
       }
     };
     window.addEventListener('hashchange', syncHash);
@@ -2125,13 +2175,32 @@ export default function App() {
           return;
         }
       }
+      const existingBefore =
+        mode === 'edit' ? scopedIssues.find((i) => i.id === saved.id) : undefined;
       const normalizedStatus =
-        saved.status === 'Resolved'
-          ? 'Resolved'
-          : deriveOpenOrOverdueStatus(saved.dueDate);
+        saved.status === 'Draft'
+          ? 'Draft'
+          : saved.status === 'Resolved'
+            ? 'Resolved'
+            : deriveOpenOrOverdueStatus(saved.dueDate);
+      const justPublished =
+        normalizedStatus !== 'Draft' &&
+        (mode === 'create' || existingBefore?.status === 'Draft');
       const normalized: IssueActionItem = {
         ...saved,
         status: normalizedStatus,
+        publishedAt:
+          normalizedStatus === 'Draft'
+            ? undefined
+            : justPublished
+              ? PROTOTYPE_TODAY_ISO
+              : existingBefore?.publishedAt ?? saved.publishedAt,
+        publishedBy:
+          normalizedStatus === 'Draft'
+            ? undefined
+            : justPublished
+              ? currentActorName
+              : existingBefore?.publishedBy ?? saved.publishedBy,
         resolvedDate:
           normalizedStatus === 'Resolved'
             ? saved.resolvedDate ?? PROTOTYPE_TODAY_ISO
@@ -2163,13 +2232,64 @@ export default function App() {
             ),
           );
         }
-        showToast(`${normalized.id} updated`, 'success');
+        showToast(
+          existingBefore?.status === 'Draft' && normalized.status !== 'Draft'
+            ? `${normalized.id} published as ${normalized.status} (demo state)`
+            : normalized.status === 'Draft'
+              ? `${normalized.id} draft saved (demo state)`
+              : `${normalized.id} updated`,
+          'success',
+        );
       } else {
         setIssues((prev) => [normalized, ...prev]);
-        showToast(`${normalized.id} created`, 'success');
+        showToast(
+          normalized.status === 'Draft'
+            ? `${normalized.id} saved as Draft (demo state)`
+            : `${normalized.id} published as ${normalized.status} (demo state)`,
+          'success',
+        );
       }
     },
-    [effectiveVisibleProjectIds, roleConfig.issueAccess, scopedIssues, showToast],
+    [
+      currentActorName,
+      effectiveVisibleProjectIds,
+      roleConfig.issueAccess,
+      scopedIssues,
+      showToast,
+    ],
+  );
+
+  const handlePublishIssue = useCallback(
+    (id: string) => {
+      if (roleConfig.issueAccess !== 'manage') {
+        showToast('Publishing issues is restricted in this role', 'warning');
+        return;
+      }
+      const target = scopedIssues.find((item) => item.id === id);
+      if (!target) {
+        showToast('Cannot publish an issue outside your visible scope', 'warning');
+        return;
+      }
+      if (target.status !== 'Draft') {
+        return;
+      }
+      const nextStatus = deriveOpenOrOverdueStatus(target.dueDate);
+      setIssues((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                status: nextStatus,
+                publishedAt: PROTOTYPE_TODAY_ISO,
+                publishedBy: currentActorName,
+                updatedAt: PROTOTYPE_TODAY_ISO,
+              }
+            : item,
+        ),
+      );
+      showToast(`${id} published as ${nextStatus} (demo state)`, 'success');
+    },
+    [currentActorName, roleConfig.issueAccess, scopedIssues, showToast],
   );
 
   const handleToggleIssueStatus = useCallback(
@@ -2182,6 +2302,10 @@ export default function App() {
       const target = scopedIssues.find((item) => item.id === id);
       if (!target) {
         showToast('Cannot update an issue outside your visible scope', 'warning');
+        return;
+      }
+      if (target.status === 'Draft') {
+        showToast('Publish this draft issue before resolving it', 'warning');
         return;
       }
       const nextStatus: IssueActionItem['status'] =
@@ -2236,6 +2360,10 @@ export default function App() {
       const target = scopedIssues.find((item) => item.id === id);
       if (!target) {
         showToast('Cannot review an issue outside your audit scope', 'warning');
+        return;
+      }
+      if (target.status === 'Draft') {
+        showToast('Draft issues must be published before auditor review', 'warning');
         return;
       }
       const alreadyReviewed = reviewedIssueIds.includes(id);
@@ -2581,6 +2709,9 @@ export default function App() {
   ]);
 
   const headerPrimaryAction = useMemo(() => {
+    if (notFoundPath) {
+      return undefined;
+    }
     if (activeView === 'projects' && roleConfig.canManageProjects) {
       return {
         label: 'Create Project',
@@ -2740,6 +2871,7 @@ export default function App() {
     };
   }, [
     activeView,
+    notFoundPath,
     handleExportCsv,
     handleOpenCreateControl,
     handleOpenCreateProject,
@@ -2791,6 +2923,19 @@ export default function App() {
   );
 
   const renderActiveView = () => {
+    if (notFoundPath) {
+      return (
+        <NotFoundView
+          requestedPath={notFoundPath}
+          homeLabel={`Back to ${defaultViewLabel}`}
+          homeView={defaultViewId}
+          canSearch={canUseGlobalSearch}
+          onNavigate={setActiveView}
+          onClearNotFound={clearNotFoundHash}
+        />
+      );
+    }
+
     if (!allowedViewIds.has(activeView)) {
       return renderAccessRestricted(currentNavBase.label);
     }
@@ -3065,6 +3210,7 @@ export default function App() {
             onOpenCreateModal={() => setIsCreateIssueOpen(true)}
             onCloseCreateModal={() => setIsCreateIssueOpen(false)}
             onSaveIssue={handleSaveIssue}
+            onPublishIssue={handlePublishIssue}
             onToggleIssueStatus={handleToggleIssueStatus}
             onToggleIssueReview={handleToggleIssueReview}
             onNavigate={setActiveView}
@@ -3240,6 +3386,25 @@ export default function App() {
     );
   }
 
+  if (isSignedOut && notFoundPath) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F4F6F5] p-4 sm:p-6">
+        <NotFoundView
+          requestedPath={notFoundPath}
+          homeLabel="Back to Sign In"
+          homeView="dashboard"
+          canSearch={false}
+          standalone
+          onNavigate={() => {
+            clearNotFoundHash();
+            setIsSignedOut(true);
+          }}
+          onClearNotFound={clearNotFoundHash}
+        />
+      </div>
+    );
+  }
+
   if (isSignedOut) {
     return (
       <>
@@ -3281,7 +3446,10 @@ export default function App() {
     <div className="flex w-full items-start gap-4 bg-[#F4F6F5] p-3 text-[#141F1A] sm:p-4">
       <Sidebar
         activeView={activeView}
-        onSelectView={setActiveView}
+        onSelectView={(view) => {
+          if (notFoundPath) clearNotFoundHash();
+          setActiveView(view);
+        }}
         roleConfig={roleConfig}
         isCollapsed={isCollapsed}
         onToggleCollapse={() => setIsCollapsed((v) => !v)}
@@ -3292,8 +3460,12 @@ export default function App() {
 
       <div className="flex min-w-0 flex-1 flex-col gap-3.5">
         <PageHeader
-          sectionLabel={currentSection}
-          title={currentTitle}
+          sectionLabel={notFoundPath ? 'Navigation' : currentSection}
+          title={notFoundPath ? 'Not Found' : currentTitle}
+          onBreadcrumbHome={() => {
+            if (notFoundPath) clearNotFoundHash();
+            setActiveView(defaultViewId);
+          }}
           searchSlot={
             canUseGlobalSearch ? (
               <>
@@ -3346,7 +3518,7 @@ export default function App() {
         />
 
         <main
-          key={`${previewRole}-${activeView}`}
+          key={`${previewRole}-${notFoundPath ? 'not-found' : activeView}`}
           className="animate-panel-enter mx-auto w-full max-w-[1440px] pb-3 sm:pb-4 lg:pb-6"
         >
           {renderActiveView()}

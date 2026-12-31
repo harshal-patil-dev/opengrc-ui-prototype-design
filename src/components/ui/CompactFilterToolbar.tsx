@@ -44,7 +44,7 @@ export function CompactStatCard({
         {value}
       </p>
       {sublabel && (
-        <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[#6C7B74]">
+        <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[#5C6B64]">
           {sublabel}
         </p>
       )}
@@ -195,7 +195,7 @@ export function CompactFilterToolbar({
         {/* Search Input (always visible across breakpoints) */}
         <label className="relative flex min-w-0 flex-1 items-center md:min-w-[180px] xl:min-w-[200px]">
           <Search
-            className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#788780]"
+            className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#5C6B64]"
             strokeWidth={2}
           />
           <input
@@ -204,14 +204,14 @@ export function CompactFilterToolbar({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
             aria-label={searchAriaLabel}
-            className="h-9 w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] pl-8 pr-7 text-[13px] text-[#141F1A] placeholder-[#788780] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
+            className="h-9 w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] pl-8 pr-7 text-[13px] text-[#141F1A] placeholder-[#65756E] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
           />
           {searchValue && (
             <button
               type="button"
               onClick={() => onSearchChange('')}
               aria-label="Clear search"
-              className="absolute right-2 flex h-5 w-5 items-center justify-center rounded-md text-[#788780] hover:bg-[#E5EAE7] hover:text-[#141F1A]"
+              className="absolute right-2 flex h-5 w-5 items-center justify-center rounded-md text-[#5C6B64] hover:bg-[#E5EAE7] hover:text-[#141F1A]"
             >
               <X className="h-3.5 w-3.5" strokeWidth={2} />
             </button>
@@ -366,7 +366,7 @@ export function CompactFilterToolbar({
       {/* Active Secondary Filter Strip (Desktop/Tablet — shown only when active) */}
       {activeSecondaryChips.length > 0 && (
         <div className="mt-2 hidden flex-wrap items-center gap-1.5 border-t border-[#EEF2F0] pt-2 md:flex">
-          <span className="text-[11px] font-medium text-[#6C7B74]">
+          <span className="text-[11px] font-medium text-[#5C6B64]">
             Active:
           </span>
           {activeSecondaryChips.map((chip) => (

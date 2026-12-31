@@ -394,7 +394,7 @@ export function GlobalSearchView({
             placeholder="Search records..."
             ariaLabel="Search accessible workspace records"
             className="relative flex min-w-0 flex-1 items-center rounded-xl border border-[#DFE6E2] bg-[#F6F8F7] transition-colors focus-within:border-[#118253] focus-within:bg-white"
-            inputClassName="h-10 w-full rounded-xl bg-transparent pl-9 pr-8 text-[13.5px] text-[#141F1A] placeholder-[#788780] focus:outline-none"
+            inputClassName="h-10 w-full rounded-xl bg-transparent pl-9 pr-8 text-[13.5px] text-[#141F1A] placeholder-[#65756E] focus:outline-none"
           />
           <button
             type="submit"
@@ -494,7 +494,7 @@ export function GlobalSearchView({
         ) : (
           <div key={selectedCategory} className="animate-tab-enter">
             {/* Desktop & Tablet Table — zero horizontal scroll */}
-            <div className="hidden md:block">
+            <div className="hidden overflow-x-auto subtle-scroll md:block">
               <table className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-[#ECEFED] bg-[#F7F9F8] text-[11px] font-semibold text-[#5C6B64]">

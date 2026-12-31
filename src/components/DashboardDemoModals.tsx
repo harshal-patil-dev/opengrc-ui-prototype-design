@@ -422,7 +422,7 @@ export function CreateProjectDemoModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Briefly summarize scope, key stakeholders, and compliance goals..."
-              className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2.5 text-[13.5px] text-[#141F1A] placeholder-[#8A9791] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2.5 text-[13.5px] text-[#141F1A] placeholder-[#65756E] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
             />
           </FormField>
 
@@ -621,7 +621,7 @@ export function RecordFindingDemoModal({
               value={observation}
               onChange={(e) => setObservation(e.target.value)}
               placeholder="Detail sample evidence reviewed and exception criteria..."
-              className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2.5 text-[13.5px] text-[#141F1A] placeholder-[#8A9791] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2.5 text-[13.5px] text-[#141F1A] placeholder-[#65756E] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
             />
           </FormField>
         </div>

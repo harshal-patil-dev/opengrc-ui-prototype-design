@@ -407,7 +407,7 @@ function ProjectTypeModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="When should teams select this project template?"
-              className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2 text-[13px] text-[#141F1A] placeholder-[#8A9791] focus:border-[#118253] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2 text-[13px] text-[#141F1A] placeholder-[#65756E] focus:border-[#118253] focus:bg-white focus:outline-none"
             />
           </FormField>
 

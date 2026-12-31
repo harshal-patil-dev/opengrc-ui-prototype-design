@@ -458,7 +458,7 @@ export function MyWorkView({
           ) : (
             <>
               {/* Desktop & Tablet Table */}
-              <div className="hidden md:block">
+              <div className="hidden overflow-x-auto subtle-scroll md:block">
                 <table className="w-full table-fixed border-collapse text-left">
                   <thead>
                     <tr className="border-b border-[#ECEFED] bg-[#F7F9F8] text-[11px] font-semibold text-[#5C6B64]">
@@ -613,7 +613,7 @@ export function MyWorkView({
           ) : (
             <>
               {/* Desktop & Tablet Table */}
-              <div className="hidden md:block">
+              <div className="hidden overflow-x-auto subtle-scroll md:block">
                 <table className="w-full table-fixed border-collapse text-left">
                   <thead>
                     <tr className="border-b border-[#ECEFED] bg-[#F7F9F8] text-[11px] font-semibold text-[#5C6B64]">
@@ -761,7 +761,7 @@ export function MyWorkView({
         ) : (
           <>
             {/* Desktop & Tablet Table */}
-            <div className="hidden md:block">
+            <div className="hidden overflow-x-auto subtle-scroll md:block">
               <table className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-[#ECEFED] bg-[#F7F9F8] text-[11px] font-semibold text-[#5C6B64]">

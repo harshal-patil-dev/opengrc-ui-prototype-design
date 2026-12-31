@@ -143,7 +143,7 @@ export function OrganizationHistoryView({
         role="note"
         className="flex flex-wrap items-start gap-3 rounded-2xl border border-[#DCE5E0] bg-white px-4 py-3 shadow-[var(--shadow-panel)] sm:px-5"
       >
-        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#ECF7F1] text-[#118253]">
+        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#ECF7F1] text-[#0C6842]">
           <Info className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
@@ -228,7 +228,7 @@ export function OrganizationHistoryView({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search action, record ID, actor, reason..."
               aria-label="Search organization history"
-              className="h-9 w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] pl-9 pr-3 text-[13px] text-[#141F1A] placeholder-[#8A9791] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
+              className="h-9 w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] pl-9 pr-3 text-[13px] text-[#141F1A] placeholder-[#65756E] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
             />
           </div>
 

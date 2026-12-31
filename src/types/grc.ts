@@ -358,7 +358,7 @@ export interface AssignedTaskItem {
 }
 
 export type IssuePriority = 'High' | 'Medium' | 'Low';
-export type IssueStatus = 'Open' | 'Overdue' | 'Resolved';
+export type IssueStatus = 'Draft' | 'Open' | 'Overdue' | 'Resolved';
 
 export interface IssueActionItem {
   id: string;
@@ -376,6 +376,8 @@ export interface IssueActionItem {
   resolutionNote?: string;
   createdAt?: string;
   updatedAt?: string;
+  publishedAt?: string;
+  publishedBy?: string;
   resolvedDate?: string;
   reviewedBy?: string;
   reviewedDate?: string;

@@ -709,7 +709,7 @@ function EvidenceUploadModal({
                     </div>
                   ) : (
                     <div className="flex items-start gap-3 rounded-lg border border-[#E5EAE7] bg-white p-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#ECF7F1] text-[#118253]">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#ECF7F1] text-[#0C6842]">
                         {activeFileExt === '.xlsx' || activeFileExt === '.csv' ? (
                           <FileSpreadsheet className="h-5 w-5" strokeWidth={1.9} />
                         ) : EVIDENCE_IMAGE_EXTS.has(activeFileExt) ? (
@@ -761,7 +761,7 @@ function EvidenceUploadModal({
                 }
               }}
               placeholder="Summarize artifact coverage, period, or attestation details..."
-              className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2.5 text-[13.5px] text-[#141F1A] placeholder-[#8A9791] focus:border-[#118253] focus:bg-white focus:outline-none"
+              className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 py-2.5 text-[13.5px] text-[#141F1A] placeholder-[#65756E] focus:border-[#118253] focus:bg-white focus:outline-none"
             />
           </FormField>
         </div>
@@ -1183,7 +1183,7 @@ export function EvidenceView({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search evidence..."
               aria-label="Search evidence artifacts"
-              className="h-9 w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] pl-8 pr-7 text-[13px] text-[#141F1A] placeholder-[#788780] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
+              className="h-9 w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] pl-8 pr-7 text-[13px] text-[#141F1A] placeholder-[#65756E] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none"
             />
             {query && (
               <button
@@ -2119,7 +2119,7 @@ export function EvidenceView({
                 <div className="rounded-xl border border-[#E5EAE7] bg-white p-3.5">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#ECF7F1] text-[#118253]">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#ECF7F1] text-[#0C6842]">
                         <FileText className="h-4.5 w-4.5" strokeWidth={1.9} />
                       </div>
                       <div className="min-w-0">
@@ -2264,7 +2264,7 @@ export function EvidenceView({
                               if (reviewError) setReviewError('');
                             }}
                             placeholder="Document verification findings or explain required revisions..."
-                            className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-white px-3 py-2 text-[13px] text-[#141F1A] placeholder-[#8A9791] focus:border-[#118253] focus:outline-none"
+                            className="w-full resize-none rounded-xl border border-[#DFE6E2] bg-white px-3 py-2 text-[13px] text-[#141F1A] placeholder-[#65756E] focus:border-[#118253] focus:outline-none"
                           />
                         </FormField>
                         <div className="flex flex-wrap items-center justify-end gap-2">

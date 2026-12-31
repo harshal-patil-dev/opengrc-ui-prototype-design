@@ -162,7 +162,7 @@ export function RoleDashboardView({
         : 0;
 
     const unresolvedIssues = issues.filter(
-      (i) => i.status !== 'Resolved',
+      (i) => i.status !== 'Resolved' && i.status !== 'Draft',
     ).length;
     const pendingTests = controlTests.filter(
       (t) => t.result === 'In Review' || t.result === 'Not Tested',

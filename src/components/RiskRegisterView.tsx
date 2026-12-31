@@ -499,7 +499,7 @@ export function RiskRegisterView({
         ) : (
           <>
             {/* Tablet & Desktop Table — fixed layout fitting cleanly with zero horizontal scroll */}
-            <div className="hidden md:block">
+            <div className="hidden overflow-x-auto subtle-scroll md:block">
               <table className="w-full table-fixed border-collapse text-left">
                 <thead>
                   <tr className="border-b border-[#ECEFED] bg-[#F7F9F8] text-[11.5px] font-semibold text-[#5C6B64]">

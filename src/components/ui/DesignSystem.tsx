@@ -171,6 +171,7 @@ interface PageHeaderProps {
   menuItems?: ActionMenuItem[];
   profileSlot?: React.ReactNode;
   onOpenMobileMenu: () => void;
+  onBreadcrumbHome?: () => void;
 }
 
 export function PageHeader({
@@ -181,6 +182,7 @@ export function PageHeader({
   menuItems,
   profileSlot,
   onOpenMobileMenu,
+  onBreadcrumbHome,
 }: PageHeaderProps) {
   const PrimaryIcon = primaryAction?.icon;
 
@@ -197,15 +199,34 @@ export function PageHeader({
         </button>
 
         <div className="min-w-0 flex-1">
-          <div className="hidden items-center gap-1.5 text-[11.5px] font-medium leading-none text-[#6C7B74] lg:flex">
-            <span className="truncate whitespace-nowrap">
-              {sectionLabel}
-              <span className="mx-1.5 text-[#C5D0CA]" aria-hidden="true">
-                /
-              </span>
-              <span className="text-[#4F6058]">{title}</span>
-            </span>
-          </div>
+          <nav
+            aria-label="Breadcrumb"
+            className="hidden items-center text-[11.5px] font-medium leading-none text-[#5C6B64] lg:flex"
+          >
+            <ol className="flex min-w-0 items-center">
+              <li className="flex items-center">
+                {onBreadcrumbHome ? (
+                  <button
+                    type="button"
+                    onClick={onBreadcrumbHome}
+                    className="whitespace-nowrap rounded transition-colors hover:text-[#118253] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#118253]"
+                  >
+                    {sectionLabel}
+                  </button>
+                ) : (
+                  <span className="whitespace-nowrap">{sectionLabel}</span>
+                )}
+                <span className="mx-1.5 text-[#C5D0CA]" aria-hidden="true">
+                  /
+                </span>
+              </li>
+              <li className="min-w-0 truncate">
+                <span aria-current="page" className="text-[#4F6058]">
+                  {title}
+                </span>
+              </li>
+            </ol>
+          </nav>
           <h1 className="truncate text-[15px] font-bold leading-tight tracking-[-0.02em] text-[#141F1A] sm:text-[18.5px] lg:mt-0.5 lg:text-[19px]">
             {title}
           </h1>
@@ -422,7 +443,7 @@ export function FilterSearchInput({
       }
     >
       <Search
-        className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#788780]"
+        className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#5C6B64]"
         strokeWidth={1.9}
         aria-hidden="true"
       />
@@ -435,7 +456,7 @@ export function FilterSearchInput({
         aria-label={ariaLabel}
         className={
           inputClassName ??
-          'h-11 w-full bg-transparent pl-9 pr-8 text-[13.5px] text-[#141F1A] placeholder-[#788780] focus:bg-[#F7FAF8] focus:outline-none'
+          'h-11 w-full bg-transparent pl-9 pr-8 text-[13.5px] text-[#141F1A] placeholder-[#65756E] focus:bg-[#F7FAF8] focus:outline-none'
         }
       />
       {value && (
@@ -443,7 +464,7 @@ export function FilterSearchInput({
           type="button"
           onClick={() => onChange('')}
           aria-label="Clear search"
-          className="absolute right-2.5 flex h-5 w-5 items-center justify-center rounded-md text-[#788780] hover:bg-[#E5EAE7] hover:text-[#141F1A]"
+          className="absolute right-2.5 flex h-5 w-5 items-center justify-center rounded-md text-[#5C6B64] hover:bg-[#E5EAE7] hover:text-[#141F1A]"
         >
           <X className="h-3.5 w-3.5" strokeWidth={2} />
         </button>
@@ -473,7 +494,7 @@ export function TableCard({ title, subtitle, children }: TableCardProps) {
             </h2>
           )}
           {subtitle && (
-            <p className="text-[12.5px] text-[#6C7B74] tabular-nums">
+            <p className="text-[12.5px] text-[#5C6B64] tabular-nums">
               {subtitle}
             </p>
           )}
@@ -545,7 +566,7 @@ export function FormField({ id, label, error, children }: FormFieldProps) {
 }
 
 export const INPUT_CLASS =
-  'h-10 w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 text-[13.5px] text-[#141F1A] placeholder-[#8A9791] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none';
+  'h-10 w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3.5 text-[13.5px] text-[#141F1A] placeholder-[#65756E] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none';
 
 export const SELECT_CLASS =
   'h-10 w-full rounded-xl border border-[#DFE6E2] bg-[#FAFBFB] px-3 text-[13.5px] text-[#141F1A] transition-colors focus:border-[#118253] focus:bg-white focus:outline-none';
@@ -572,7 +593,7 @@ export function EmptyState({
   return (
     <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
       {Icon && (
-        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[#ECF7F1] text-[#118253]">
+        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-[#ECF7F1] text-[#0C6842]">
           <Icon className="h-5 w-5" strokeWidth={1.9} />
         </div>
       )}
