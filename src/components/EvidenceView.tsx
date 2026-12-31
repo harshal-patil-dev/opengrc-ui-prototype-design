@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  FileSpreadsheet,
   FileText,
+  Image as ImageIcon,
   Lock,
   RotateCcw,
   Search,
@@ -96,6 +99,36 @@ const EVIDENCE_STATUS_RANK: Record<EvidenceStatus, number> = {
 };
 
 
+const EVIDENCE_ALLOWED_EXTENSIONS = [
+  '.pdf',
+  '.txt',
+  '.eml',
+  '.csv',
+  '.xlsx',
+  '.png',
+  '.jpg',
+  '.jpeg',
+] as const;
+const EVIDENCE_ACCEPT_ATTR = EVIDENCE_ALLOWED_EXTENSIONS.join(',');
+const EVIDENCE_MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+const EVIDENCE_TEXT_EXTRACTABLE_EXTS = new Set(['.pdf', '.txt', '.eml', '.csv']);
+const EVIDENCE_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg']);
+
+function getFileExtension(name: string): string {
+  const trimmed = name.trim().toLowerCase();
+  const dotIdx = trimmed.lastIndexOf('.');
+  if (dotIdx <= 0 || dotIdx === trimmed.length - 1) return '';
+  return trimmed.slice(dotIdx);
+}
+
+interface SelectedFileMeta {
+  name: string;
+  sizeBytes: number;
+  mimeType: string;
+  ext: string;
+  previewUrl: string | null;
+}
+
 interface UploadOrSubmitModalProps {
   isOpen: boolean;
   mode: 'create' | 'submit';
@@ -134,6 +167,7 @@ function EvidenceUploadModal({
   const [fileSize, setFileSize] = useState('');
   const [submissionNote, setSubmissionNote] = useState('');
   const [initialStatus, setInitialStatus] = useState<'Pending' | 'Submitted'>('Submitted');
+  const [selectedFileMeta, setSelectedFileMeta] = useState<SelectedFileMeta | null>(null);
   const [errors, setErrors] = useState<{
     title?: string;
     controlId?: string;
@@ -141,6 +175,20 @@ function EvidenceUploadModal({
     fileName?: string;
     submissionNote?: string;
   }>({});
+  const previewUrlRef = useRef<string | null>(null);
+
+  const revokePreviewUrl = useCallback(() => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      revokePreviewUrl();
+    };
+  }, [revokePreviewUrl]);
 
   const openerRef = useRef<HTMLElement | null>(null);
   const firstInputRef = useRef<HTMLInputElement>(null);
@@ -186,18 +234,22 @@ function EvidenceUploadModal({
       setSubmissionNote('');
       setInitialStatus('Submitted');
     }
+    revokePreviewUrl();
+    setSelectedFileMeta(null);
     setErrors({});
     window.setTimeout(() => firstInputRef.current?.focus(), 0);
 
     return () => {
       openerRef.current?.focus?.();
     };
-  }, [availableProjectIds, controls, isOpen, mode, projects, target]);
+  }, [availableProjectIds, controls, isOpen, mode, projects, revokePreviewUrl, target]);
 
   const handleClose = useCallback(() => {
+    revokePreviewUrl();
+    setSelectedFileMeta(null);
     setErrors({});
     onClose();
-  }, [onClose]);
+  }, [onClose, revokePreviewUrl]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -213,10 +265,35 @@ function EvidenceUploadModal({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    revokePreviewUrl();
+    const ext = getFileExtension(file.name);
+    const isImageFile =
+      file.type.startsWith('image/') && EVIDENCE_IMAGE_EXTS.has(ext);
+    const nextUrl = isImageFile ? URL.createObjectURL(file) : null;
+    if (nextUrl) previewUrlRef.current = nextUrl;
+
+    setSelectedFileMeta({
+      name: file.name,
+      sizeBytes: file.size,
+      mimeType: file.type,
+      ext,
+      previewUrl: nextUrl,
+    });
     setFileName(file.name);
     setFileSize(formatFileSize(file.size));
     if (errors.fileName) setErrors((p) => ({ ...p, fileName: undefined }));
   };
+
+  const activeFileExt = getFileExtension(selectedFileMeta?.name || fileName);
+  const isAllowedExtension =
+    !activeFileExt ||
+    (EVIDENCE_ALLOWED_EXTENSIONS as readonly string[]).includes(activeFileExt);
+  const isFileOversized =
+    selectedFileMeta !== null &&
+    selectedFileMeta.sizeBytes > EVIDENCE_MAX_FILE_BYTES;
+  const isUnsupportedSelectedFile =
+    selectedFileMeta !== null && !isAllowedExtension;
+  const hasPreviewSubject = Boolean(selectedFileMeta || fileName.trim().length > 0);
 
   const handleControlChange = (nextId: string) => {
     setControlId(nextId);
@@ -492,9 +569,65 @@ function EvidenceUploadModal({
                 <input
                   id="evd-file-picker"
                   type="file"
+                  accept={EVIDENCE_ACCEPT_ATTR}
+                  aria-describedby="evd-file-constraints"
                   onChange={handleFileChange}
                   className="block w-full rounded-xl border border-dashed border-[#C7D3CC] bg-[#FAFBFB] px-3 py-2.5 text-[12.5px] text-[#37463F] file:mr-3 file:rounded-lg file:border-0 file:bg-[#ECF7F1] file:px-3 file:py-1.5 file:text-[12px] file:font-semibold file:text-[#0B6B42] hover:file:bg-[#D9F1E4]"
                 />
+                <p
+                  id="evd-file-constraints"
+                  className="text-[11.5px] leading-snug text-[#65756E]"
+                >
+                  Supported types:{' '}
+                  <span className="font-medium text-[#35463E]">
+                    PDF, TXT, EML, CSV, XLSX, PNG, JPG/JPEG
+                  </span>{' '}
+                  · Max size:{' '}
+                  <span className="font-mono font-medium text-[#35463E] tabular-nums">
+                    10 MB
+                  </span>
+                  . Frontend hints only — authoritative validation runs server-side.
+                </p>
+
+                {isFileOversized && selectedFileMeta && (
+                  <div
+                    role="alert"
+                    aria-live="polite"
+                    className="animate-section-expand flex items-start gap-2 rounded-xl border border-[#F5C2C0] bg-[#FEF3F2] px-3.5 py-2.5 text-[12px] leading-snug text-[#912018]"
+                  >
+                    <AlertTriangle
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#B42318]"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <strong className="font-semibold">
+                        Exceeds 10 MB limit ({formatFileSize(selectedFileMeta.sizeBytes)}):
+                      </strong>{' '}
+                      In production, the backend rejects files larger than 10 MB. This is a demo UI warning only and not authoritative security validation.
+                    </span>
+                  </div>
+                )}
+
+                {isUnsupportedSelectedFile && (
+                  <div
+                    role="alert"
+                    aria-live="polite"
+                    className="animate-section-expand flex items-start gap-2 rounded-xl border border-[#F2CF8C] bg-[#FEF7E8] px-3.5 py-2.5 text-[12px] leading-snug text-[#7A4904]"
+                  >
+                    <AlertTriangle
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#9A5B06]"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      <strong className="font-semibold">
+                        Unsupported file type ({activeFileExt || 'unknown'}):
+                      </strong>{' '}
+                      Select PDF, TXT, EML, CSV, XLSX, PNG, or JPG/JPEG. Demo hint only — content-based validation runs server-side.
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -510,7 +643,12 @@ function EvidenceUploadModal({
                       type="text"
                       value={fileName}
                       onChange={(e) => {
-                        setFileName(e.target.value);
+                        const nextName = e.target.value;
+                        if (selectedFileMeta && nextName !== selectedFileMeta.name) {
+                          revokePreviewUrl();
+                          setSelectedFileMeta(null);
+                        }
+                        setFileName(nextName);
                         if (errors.fileName) {
                           setErrors((p) => ({ ...p, fileName: undefined }));
                         }
@@ -532,6 +670,74 @@ function EvidenceUploadModal({
                   />
                 </FormField>
               </div>
+
+              {hasPreviewSubject && (
+                <div
+                  aria-label="Simulated file preview"
+                  className="animate-section-expand rounded-xl border border-[#E2E8E5] bg-[#FAFBFB] p-3"
+                >
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-[#52615A]">
+                      Inline Preview (Demo)
+                    </span>
+                    <span className="rounded-md border border-[#DCE4DF] bg-white px-2 py-0.5 font-mono text-[10.5px] font-semibold uppercase text-[#37463F]">
+                      {activeFileExt ? activeFileExt.slice(1) : 'FILE'}
+                    </span>
+                  </div>
+
+                  {selectedFileMeta?.previewUrl &&
+                  EVIDENCE_IMAGE_EXTS.has(selectedFileMeta.ext) ? (
+                    <div className="space-y-2">
+                      <div className="flex max-h-44 items-center justify-center overflow-hidden rounded-lg border border-[#E5EAE7] bg-white p-1.5">
+                        <img
+                          src={selectedFileMeta.previewUrl}
+                          alt={`Local preview of ${selectedFileMeta.name}`}
+                          className="max-h-40 w-auto max-w-full rounded object-contain"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#5C6B64]">
+                        <span className="truncate font-mono text-[#141F1A]">
+                          {selectedFileMeta.name}
+                        </span>
+                        <span className="shrink-0 font-mono tabular-nums">
+                          {fileSize || formatFileSize(selectedFileMeta.sizeBytes)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] leading-snug text-[#6C7B74]">
+                        Local browser image preview only — no image reading, OCR, malware scanning, or server upload is performed.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="flex items-start gap-3 rounded-lg border border-[#E5EAE7] bg-white p-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#ECF7F1] text-[#118253]">
+                        {activeFileExt === '.xlsx' || activeFileExt === '.csv' ? (
+                          <FileSpreadsheet className="h-5 w-5" strokeWidth={1.9} />
+                        ) : EVIDENCE_IMAGE_EXTS.has(activeFileExt) ? (
+                          <ImageIcon className="h-5 w-5" strokeWidth={1.9} />
+                        ) : (
+                          <FileText className="h-5 w-5" strokeWidth={1.9} />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-mono text-[12px] font-semibold text-[#141F1A]">
+                          {selectedFileMeta?.name || fileName.trim()}
+                        </p>
+                        <p className="mt-0.5 text-[11.5px] text-[#5C6B64] tabular-nums">
+                          {fileSize.trim() || 'Size not specified'}
+                          {activeFileExt ? ` · ${activeFileExt.slice(1).toUpperCase()}` : ''}
+                          {' · '}
+                          Preview unavailable in static prototype
+                        </p>
+                        <p className="mt-1 text-[11px] leading-snug text-[#6C7B74]">
+                          {EVIDENCE_TEXT_EXTRACTABLE_EXTS.has(activeFileExt)
+                            ? 'Server-side inline preview and text extraction (PDF, TXT, EML, CSV only; no OCR) are handled by the Django backend.'
+                            : 'No file content is parsed, extracted, scanned, or uploaded in this static prototype.'}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           )}
 

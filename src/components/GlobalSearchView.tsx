@@ -17,6 +17,10 @@ import {
   resolveRiskScaleForProject,
 } from '../utils/risk';
 import {
+  getProjectStatusLabel,
+  getProjectStatusTone,
+} from '../utils/projectLifecycle';
+import {
   EmptyState,
   FilterSearchInput,
   StatusBadge,
@@ -83,9 +87,7 @@ const CATEGORY_TONE: Record<Exclude<SearchCategory, 'All'>, BadgeTone> = {
 };
 
 function projectStatusTone(status: ProjectItem['status']): BadgeTone {
-  if (status === 'Active') return 'success';
-  if (status === 'In Review') return 'warning';
-  return 'info';
+  return getProjectStatusTone(status);
 }
 
 function riskStatusTone(severity: RiskItem['severity']): BadgeTone {
@@ -184,6 +186,7 @@ export function GlobalSearchView({
             project.type,
             project.owner,
             project.status,
+            getProjectStatusLabel(project.status),
           ])
         ) {
           items.push({
@@ -192,7 +195,7 @@ export function GlobalSearchView({
             code: project.id,
             title: project.name,
             project: project.framework,
-            status: project.status,
+            status: getProjectStatusLabel(project.status),
             statusTone: projectStatusTone(project.status),
             targetView: 'projects',
           });

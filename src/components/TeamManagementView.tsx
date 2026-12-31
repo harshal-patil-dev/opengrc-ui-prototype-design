@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
+  Copy,
   FolderKanban,
+  Link2,
   Lock,
   Mail,
   Pencil,
@@ -120,9 +123,16 @@ function InviteMemberModal({
     name?: string;
     email?: string;
   }>({});
+  const [generatedInvite, setGeneratedInvite] = useState<{
+    memberName: string;
+    email: string;
+    role: TeamMemberRole;
+    path: string;
+    fullUrl: string;
+  } | null>(null);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
 
-  useEffect(() => {
-    if (!isOpen) return;
+  const resetFormFields = () => {
     setName('');
     setEmail('');
     setRole('Viewer');
@@ -130,6 +140,13 @@ function InviteMemberModal({
     setSelectedProjectIds([]);
     setNotes('');
     setErrors({});
+    setGeneratedInvite(null);
+    setCopyStatus('idle');
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    resetFormFields();
   }, [isOpen]);
 
   useEffect(() => {
@@ -149,6 +166,21 @@ function InviteMemberModal({
         ? prev.filter((id) => id !== projectId)
         : [...prev, projectId],
     );
+  };
+
+  const handleCopyInviteLink = async () => {
+    if (!generatedInvite) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(generatedInvite.fullUrl);
+        setCopyStatus('copied');
+        window.setTimeout(() => setCopyStatus('idle'), 2200);
+        return;
+      }
+      setCopyStatus('manual');
+    } catch {
+      setCopyStatus('manual');
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -186,8 +218,23 @@ function InviteMemberModal({
       invitedDate: '2026-12-29',
       notes: notes.trim() || undefined,
     };
+
+    const demoToken = `demo-${newMember.id.toLowerCase()}-${Math.random().toString(36).slice(2, 10)}`;
+    const path = `/invite/accept/${demoToken}/`;
+    const origin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://opengrc-ui-prototype.vercel.app';
+
     onSubmit(newMember);
-    onClose();
+    setGeneratedInvite({
+      memberName: newMember.name,
+      email: newMember.email,
+      role: newMember.role,
+      path,
+      fullUrl: `${origin}${path}`,
+    });
+    setCopyStatus('idle');
   };
 
   return (
@@ -214,10 +261,12 @@ function InviteMemberModal({
                 id="invite-member-title"
                 className="text-[17px] font-semibold tracking-[-0.01em] text-[#141F1A]"
               >
-                Invite Team Member
+                {generatedInvite ? 'Simulated Invitation Link Ready' : 'Invite Team Member'}
               </h2>
               <p className="text-[12.5px] text-[#65756E]">
-                Simulated invitation — no external email is sent in this prototype.
+                {generatedInvite
+                  ? 'Demo preview only — no email sent or real token issued.'
+                  : 'Simulated invitation — no external email is sent in this prototype.'}
               </p>
             </div>
           </div>
@@ -231,6 +280,111 @@ function InviteMemberModal({
           </button>
         </div>
 
+        {generatedInvite ? (
+          <div className="animate-tab-enter space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
+            <div className="flex items-start gap-2.5 rounded-xl border border-[#BCE5CC] bg-[#ECF7F1] p-3.5 text-[12.5px] leading-relaxed text-[#141F1A]">
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#118253]"
+                strokeWidth={2.2}
+                aria-hidden="true"
+              />
+              <div>
+                <p className="font-semibold">Demo invitation added to directory</p>
+                <p className="mt-0.5 text-[#2A3831]">
+                  Simulated pending invite created for{' '}
+                  <span className="font-semibold">{generatedInvite.memberName}</span> (
+                  <span className="font-mono text-[12px]">{generatedInvite.email}</span>) as{' '}
+                  <span className="font-medium">{generatedInvite.role}</span>. No email was sent.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="simulated-invite-url"
+                  className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#2A3831]"
+                >
+                  <Link2 className="h-3.5 w-3.5 text-[#118253]" strokeWidth={2} />
+                  Simulated invitation URL
+                </label>
+                <span className="rounded-md bg-[#F3F6F4] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#52615A]">
+                  /invite/accept/&lt;token&gt;/
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                <input
+                  id="simulated-invite-url"
+                  type="text"
+                  readOnly
+                  aria-readonly="true"
+                  value={generatedInvite.fullUrl}
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="h-10 min-w-0 flex-1 rounded-xl border border-[#DCE4DF] bg-[#FAFBFB] px-3 font-mono text-[12px] text-[#141F1A] focus:border-[#118253] focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleCopyInviteLink}
+                  className={`inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#118253] ${
+                    copyStatus === 'copied'
+                      ? 'border border-[#BCE5CC] bg-[#ECF7F1] text-[#0C6842]'
+                      : 'bg-[#118253] text-white hover:bg-[#0C6842]'
+                  }`}
+                >
+                  {copyStatus === 'copied' ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" strokeWidth={2.4} />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" strokeWidth={2.1} />
+                      <span>Copy Link</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div aria-live="polite" role="status" className="min-h-[18px] text-[11.5px]">
+                {copyStatus === 'copied' && (
+                  <span className="font-medium text-[#0C6842]">
+                    Simulated invitation URL copied to clipboard.
+                  </span>
+                )}
+                {copyStatus === 'manual' && (
+                  <span className="font-medium text-[#9A5B06]">
+                    Clipboard unavailable in this browser context — select and copy the URL above manually.
+                  </span>
+                )}
+                {copyStatus === 'idle' && (
+                  <span className="text-[#6C7B74]">
+                    Prototype route pattern:{' '}
+                    <span className="font-mono text-[#52615A]">{generatedInvite.path}</span>
+                    . Do not treat as a live authentication link.
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#EEF2F0] pt-4">
+              <button
+                type="button"
+                onClick={resetFormFields}
+                className="rounded-xl px-3.5 py-2 text-[13px] font-medium text-[#52615A] transition-colors hover:bg-[#F3F6F4] hover:text-[#141F1A]"
+              >
+                Invite Another
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex items-center justify-center rounded-xl bg-[#118253] px-5 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-[#0C6842]"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="overflow-y-auto px-5 py-5 sm:px-6">
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -360,6 +514,7 @@ function InviteMemberModal({
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

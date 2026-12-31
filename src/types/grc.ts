@@ -159,6 +159,10 @@ export interface ProjectItem {
   startDate?: string;
   targetDate: string;
   completedDate?: string;
+  lastTransitionReason?: string;
+  lastTransitionAt?: string;
+  lastTransitionBy?: string;
+  lastTransitionAction?: 'forward' | 'backward' | 'close' | 'reopen';
   controlsCount: number;
   description?: string;
   objectives?: string[];
@@ -238,6 +242,26 @@ export interface ControlTestReviewNote {
   status: ControlTestReviewNoteStatus;
 }
 
+export type ControlTestSampleStatus =
+  | 'Pending'
+  | 'Pass'
+  | 'Exception'
+  | 'N/A';
+
+export interface ControlTestSampleRow {
+  id: string;
+  label: string;
+  reference?: string;
+  attributeChecked?: string;
+  status: ControlTestSampleStatus;
+  note?: string;
+}
+
+export interface ControlTestSignOff {
+  signedBy: string;
+  signedAt: string;
+}
+
 export interface ControlTestItem {
   id: string;
   controlId: string;
@@ -250,6 +274,7 @@ export interface ControlTestItem {
   reviewer?: string;
   sampleSize: number;
   sampleDetails?: string;
+  dueDate?: string;
   result: ControlTestResult;
   testedDate?: string;
   reviewedDate?: string;
@@ -257,6 +282,16 @@ export interface ControlTestItem {
   exceptionSummary?: string;
   evidenceIds: string[];
   reviewNotes?: ControlTestReviewNote[];
+  published?: boolean;
+  effectiveWithExceptions?: boolean;
+  effectiveWithExceptionsJustification?: string;
+  samples?: ControlTestSampleRow[];
+  preparerSignOff?: ControlTestSignOff;
+  reviewerSignOff?: ControlTestSignOff;
+  signOffClearedNotice?: string;
+  lastEditReason?: string;
+  lastEditAt?: string;
+  lastEditBy?: string;
 }
 
 export type EvidenceArtifactType =

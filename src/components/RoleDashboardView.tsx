@@ -27,6 +27,7 @@ import {
   getRiskSeverityFromScore,
   resolveRiskScaleForProject,
 } from '../utils/risk';
+import { getProjectStatusLabel } from '../utils/projectLifecycle';
 import { StatusBadge, SummaryCard } from './ui/DesignSystem';
 
 interface RoleDashboardViewProps {
@@ -338,7 +339,7 @@ export function RoleDashboardView({
         detail:
           roleConfig.id === 'project_manager'
             ? `${controls.filter((c) => c.projectIds.includes(p.id)).length} controls · ${targetStr}`
-            : `${p.status} · ${
+            : `${getProjectStatusLabel(p.status)} · ${
                 p.status === 'Completed' && p.completedDate
                   ? formatShortDate(p.completedDate)
                   : targetStr
@@ -659,7 +660,7 @@ export function RoleDashboardView({
           dateKey: d,
           item: {
             id: `act-prj-${p.id}`,
-            title: `${p.name} (${p.status} · ${p.progress}%)`,
+            title: `${p.name} (${getProjectStatusLabel(p.status)} · ${p.progress}%)`,
             meta: `${p.id} · ${p.framework}`,
             time: formatShortDate(d),
             targetView: 'projects',

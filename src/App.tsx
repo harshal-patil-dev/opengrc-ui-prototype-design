@@ -79,6 +79,7 @@ import type {
   ControlItem,
   ControlTestItem,
   ControlTestResult,
+  ControlTestSampleRow,
   CustomFieldConfig,
   EvidenceItem,
   IssueActionItem,
@@ -102,6 +103,12 @@ import {
   isIssueInProjectScope,
 } from './utils/issues';
 import {
+  getProjectClosureBlockers,
+  getProjectStatusLabel,
+  getProjectTransitionOption,
+  isProjectClosed,
+} from './utils/projectLifecycle';
+import {
   PROTOTYPE_TODAY_ISO,
   buildProjectNameMap,
   downloadRiskCsv,
@@ -113,11 +120,17 @@ import {
 } from './utils/team';
 import {
   COMPLETED_TEST_RESULTS,
+  buildSampleRows,
+  canReviewerSignOffTest,
   canTransitionEvidenceStatus,
   filterControlTestsByScope,
   filterEvidenceByScope,
+  hasAnyTestSignOff,
+  hasSignOffInvalidatingChanges,
   isRecordInProjectScope,
+  isTestPublished,
   mapTestResultToEffectiveness,
+  sampleRowsEqual,
 } from './utils/testing';
 
 const INITIAL_REVIEWED_ISSUE_IDS = INITIAL_ISSUES.filter((i) =>
@@ -559,6 +572,13 @@ export default function App() {
         showToast('Cannot edit a project outside your visible scope', 'warning');
         return;
       }
+      if (isProjectClosed(project.status)) {
+        showToast(
+          `${project.id} is Closed and read-only. Reopen it from Project Details to make changes.`,
+          'warning',
+        );
+        return;
+      }
       setEditingProject(project);
       setIsProjectModalOpen(true);
     },
@@ -582,11 +602,25 @@ export default function App() {
           );
           return;
         }
-        if (!projects.some((p) => p.id === saved.id)) {
+        const existing = projects.find((p) => p.id === saved.id);
+        if (!existing) {
           showToast('Project not found in workspace state', 'warning');
           return;
         }
-        setProjects((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
+        if (isProjectClosed(existing.status)) {
+          showToast(
+            `${saved.id} is Closed and read-only. Reopen it before editing.`,
+            'warning',
+          );
+          return;
+        }
+        // Preserve lifecycle status in edit flow so transitions go through handleTransitionProject
+        const safeUpdated: ProjectItem = {
+          ...saved,
+          status: existing.status,
+          completedDate: existing.completedDate,
+        };
+        setProjects((prev) => prev.map((p) => (p.id === saved.id ? safeUpdated : p)));
         showToast(`${saved.id} updated`, 'success');
       } else {
         setProjects((prev) => [saved, ...prev]);
@@ -605,6 +639,107 @@ export default function App() {
     ],
   );
 
+  const handleTransitionProject = useCallback(
+    (
+      projectId: string,
+      nextStatus: ProjectItem['status'],
+      options?: { reason?: string },
+    ): { ok: boolean; reason?: string } => {
+      if (!roleConfig.canManageProjects || roleConfig.readOnly) {
+        const message = 'Project lifecycle changes are restricted in this role.';
+        showToast(message, 'warning');
+        return { ok: false, reason: message };
+      }
+      if (
+        effectiveVisibleProjectIds !== 'all' &&
+        !effectiveVisibleProjectIds.includes(projectId)
+      ) {
+        const message = 'Cannot transition a project outside your visible scope.';
+        showToast(message, 'warning');
+        return { ok: false, reason: message };
+      }
+      const existing = projects.find((p) => p.id === projectId);
+      if (!existing) {
+        const message = 'Project not found in workspace state.';
+        showToast(message, 'warning');
+        return { ok: false, reason: message };
+      }
+      const transition = getProjectTransitionOption(existing.status, nextStatus);
+      if (!transition) {
+        const message = `Invalid transition from ${getProjectStatusLabel(existing.status)} to ${getProjectStatusLabel(nextStatus)}.`;
+        showToast(message, 'warning');
+        return { ok: false, reason: message };
+      }
+
+      const trimmedReason = options?.reason?.trim() ?? '';
+      if (transition.requiresReason && trimmedReason.length < 5) {
+        const message = 'Please enter a written reason (at least 5 characters).';
+        return { ok: false, reason: message };
+      }
+
+      if (transition.kind === 'close') {
+        // Validate against ALL control tests and issues, never filtered subsets
+        const blockers = getProjectClosureBlockers(projectId, controlTests, issues);
+        if (!blockers.canClose) {
+          const message = `Cannot close ${projectId}: resolve closure blockers before closing.`;
+          showToast(message, 'warning');
+          return { ok: false, reason: message };
+        }
+      }
+
+      const updated: ProjectItem = {
+        ...existing,
+        status: nextStatus,
+        progress: transition.kind === 'close' ? 100 : existing.progress,
+        completedDate:
+          transition.kind === 'close'
+            ? PROTOTYPE_TODAY_ISO
+            : transition.kind === 'reopen'
+              ? undefined
+              : existing.completedDate,
+        lastTransitionAction: transition.kind,
+        lastTransitionAt: PROTOTYPE_TODAY_ISO,
+        lastTransitionBy: currentActorName,
+        lastTransitionReason: trimmedReason || undefined,
+      };
+
+      setProjects((prev) =>
+        prev.map((p) => (p.id === projectId ? updated : p)),
+      );
+
+      if (transition.kind === 'close') {
+        showToast(`${projectId} closed (demo state — read-only enabled)`, 'success');
+      } else if (transition.kind === 'reopen') {
+        showToast(
+          `${projectId} reopened to In Review (demo state)`,
+          'success',
+        );
+      } else if (transition.kind === 'backward') {
+        showToast(
+          `${projectId} moved back to ${getProjectStatusLabel(nextStatus)} (demo state)`,
+          'info',
+        );
+      } else {
+        showToast(
+          `${projectId} moved to ${getProjectStatusLabel(nextStatus)} (demo state)`,
+          'success',
+        );
+      }
+
+      return { ok: true };
+    },
+    [
+      controlTests,
+      currentActorName,
+      effectiveVisibleProjectIds,
+      issues,
+      projects,
+      roleConfig.canManageProjects,
+      roleConfig.readOnly,
+      showToast,
+    ],
+  );
+
   const handleSaveObjective = useCallback(
     (saved: ProjectObjectiveItem, mode: 'create' | 'edit') => {
       if (!roleConfig.canManageProjects || roleConfig.readOnly) {
@@ -617,6 +752,14 @@ export default function App() {
       ) {
         showToast(
           'Cannot modify objectives outside your assigned projects',
+          'warning',
+        );
+        return;
+      }
+      const parentProject = projects.find((p) => p.id === saved.projectId);
+      if (parentProject && isProjectClosed(parentProject.status)) {
+        showToast(
+          `${parentProject.id} is Closed and read-only. Reopen it before modifying objectives.`,
           'warning',
         );
         return;
@@ -642,6 +785,7 @@ export default function App() {
     },
     [
       effectiveVisibleProjectIds,
+      projects,
       roleConfig.canManageProjects,
       roleConfig.readOnly,
       showToast,
@@ -666,6 +810,14 @@ export default function App() {
         );
         return;
       }
+      const parentProject = projects.find((p) => p.id === target.projectId);
+      if (parentProject && isProjectClosed(parentProject.status)) {
+        showToast(
+          `${parentProject.id} is Closed and read-only. Reopen it before updating objectives.`,
+          'warning',
+        );
+        return;
+      }
       const clamped = Math.max(0, Math.min(100, Math.round(progress)));
       setObjectives((prev) =>
         prev.map((obj) =>
@@ -679,6 +831,7 @@ export default function App() {
     [
       effectiveVisibleProjectIds,
       objectives,
+      projects,
       roleConfig.canManageProjects,
       roleConfig.readOnly,
       showToast,
@@ -702,6 +855,12 @@ export default function App() {
       ) {
         const reason =
           'Cannot delete objectives outside your assigned projects';
+        showToast(reason, 'warning');
+        return { ok: false, reason };
+      }
+      const parentProject = projects.find((p) => p.id === target.projectId);
+      if (parentProject && isProjectClosed(parentProject.status)) {
+        const reason = `${parentProject.id} is Closed and read-only. Reopen it before deleting objectives.`;
         showToast(reason, 'warning');
         return { ok: false, reason };
       }
@@ -746,6 +905,7 @@ export default function App() {
       currentActorName,
       effectiveVisibleProjectIds,
       objectives,
+      projects,
       risks,
       roleConfig.canManageProjects,
       roleConfig.readOnly,
@@ -1015,22 +1175,94 @@ export default function App() {
         return;
       }
 
+      if (
+        saved.result === 'Pass' &&
+        saved.effectiveWithExceptions &&
+        (!saved.effectiveWithExceptionsJustification ||
+          saved.effectiveWithExceptionsJustification.trim().length < 8)
+      ) {
+        showToast(
+          'Written justification is required for Effective with Exceptions',
+          'warning',
+        );
+        return;
+      }
+
+      if (
+        mode === 'edit' &&
+        existing &&
+        isTestPublished(existing) &&
+        (!saved.lastEditReason || saved.lastEditReason.trim().length < 5)
+      ) {
+        showToast(
+          'A written reason is required when editing a published test',
+          'warning',
+        );
+        return;
+      }
+
       const parentControl = controls.find((c) => c.id === saved.controlId);
       const isCompleted = COMPLETED_TEST_RESULTS.has(saved.result);
+      const controlCode = parentControl?.code ?? saved.controlCode;
+      const shouldClearSignOffs =
+        mode === 'edit' &&
+        existing &&
+        hasAnyTestSignOff(existing) &&
+        hasSignOffInvalidatingChanges(existing, saved);
+
       const normalizedTest: ControlTestItem = {
         ...saved,
-        controlCode: parentControl?.code ?? saved.controlCode,
+        controlCode,
         controlName: parentControl?.name ?? saved.controlName,
         testedDate: isCompleted
           ? saved.testedDate || PROTOTYPE_TODAY_ISO
           : saved.testedDate,
+        published:
+          mode === 'edit' && existing
+            ? isTestPublished(existing) || isCompleted || saved.result === 'In Review'
+            : saved.published ?? (isCompleted || saved.result === 'In Review'),
+        effectiveWithExceptions:
+          saved.result === 'Pass' ? Boolean(saved.effectiveWithExceptions) : false,
+        effectiveWithExceptionsJustification:
+          saved.result === 'Pass' && saved.effectiveWithExceptions
+            ? saved.effectiveWithExceptionsJustification?.trim()
+            : undefined,
+        samples:
+          saved.samples && saved.samples.length === saved.sampleSize
+            ? saved.samples
+            : buildSampleRows(
+                saved.sampleSize,
+                controlCode,
+                saved.samples ?? existing?.samples,
+              ),
+        reviewNotes: saved.reviewNotes ?? existing?.reviewNotes,
+        preparerSignOff: shouldClearSignOffs
+          ? undefined
+          : existing?.preparerSignOff ?? saved.preparerSignOff,
+        reviewerSignOff: shouldClearSignOffs
+          ? undefined
+          : existing?.reviewerSignOff ?? saved.reviewerSignOff,
+        signOffClearedNotice: shouldClearSignOffs
+          ? `Preparer and Reviewer sign-offs were cleared on ${PROTOTYPE_TODAY_ISO} after editing this test. Re-sign-off is required.`
+          : existing?.signOffClearedNotice,
+        lastEditReason:
+          mode === 'edit' ? saved.lastEditReason?.trim() || existing?.lastEditReason : undefined,
+        lastEditAt:
+          mode === 'edit' ? PROTOTYPE_TODAY_ISO : undefined,
+        lastEditBy:
+          mode === 'edit' ? currentActorName : undefined,
       };
 
       if (mode === 'edit') {
         setControlTests((prev) =>
           prev.map((t) => (t.id === normalizedTest.id ? normalizedTest : t)),
         );
-        showToast(`${normalizedTest.id} updated`, 'success');
+        showToast(
+          shouldClearSignOffs
+            ? `${normalizedTest.id} updated — prior sign-offs cleared (re-sign-off required)`
+            : `${normalizedTest.id} updated`,
+          shouldClearSignOffs ? 'info' : 'success',
+        );
       } else {
         setControlTests((prev) => [normalizedTest, ...prev]);
         showToast(`${normalizedTest.id} added to Control Testing`, 'success');
@@ -1056,6 +1288,7 @@ export default function App() {
     [
       controlTests,
       controls,
+      currentActorName,
       effectiveVisibleProjectIds,
       roleConfig.canCreateControlTests,
       roleConfig.canEditControlTests,
@@ -1064,11 +1297,48 @@ export default function App() {
     ],
   );
 
+  const handleBulkCreateTests = useCallback(
+    (createdTests: ControlTestItem[]) => {
+      if (!roleConfig.canCreateControlTests) {
+        showToast('Creating control tests is restricted in this role', 'warning');
+        return;
+      }
+      if (createdTests.length === 0) return;
+
+      const validTests = createdTests.filter((item) => {
+        if (!controls.some((c) => c.id === item.controlId)) return false;
+        return isRecordInProjectScope(item.projectIds, effectiveVisibleProjectIds);
+      });
+      if (validTests.length === 0) {
+        showToast('No eligible controls in your visible scope', 'warning');
+        return;
+      }
+
+      const normalized = validTests.map((t) => ({
+        ...t,
+        published: false,
+        samples: buildSampleRows(t.sampleSize, t.controlCode, t.samples),
+      }));
+      setControlTests((prev) => [...normalized, ...prev]);
+      showToast(
+        `Created ${normalized.length} control test${normalized.length === 1 ? '' : 's'} (demo state)`,
+        'success',
+      );
+    },
+    [controls, effectiveVisibleProjectIds, roleConfig.canCreateControlTests, showToast],
+  );
+
   const handleUpdateTestOutcome = useCallback(
     (
       testId: string,
       result: ControlTestResult,
-      details: { notes?: string; exceptionSummary?: string; reviewer?: string },
+      details: {
+        notes?: string;
+        exceptionSummary?: string;
+        reviewer?: string;
+        effectiveWithExceptions?: boolean;
+        effectiveWithExceptionsJustification?: string;
+      },
     ) => {
       if (!roleConfig.canEditControlTests) {
         showToast('Updating test outcomes is restricted in this role', 'warning');
@@ -1093,6 +1363,18 @@ export default function App() {
         );
         return;
       }
+      const isEffWithExc = result === 'Pass' && Boolean(details.effectiveWithExceptions);
+      if (
+        isEffWithExc &&
+        (!details.effectiveWithExceptionsJustification ||
+          details.effectiveWithExceptionsJustification.trim().length < 8)
+      ) {
+        showToast(
+          'Please provide a written justification for Effective with Exceptions',
+          'warning',
+        );
+        return;
+      }
 
       const isCompleted = COMPLETED_TEST_RESULTS.has(result);
       const nextTestedDate = isCompleted
@@ -1101,21 +1383,37 @@ export default function App() {
       const nextReviewedDate =
         result !== 'Not Tested' ? PROTOTYPE_TODAY_ISO : target.reviewedDate;
 
+      const candidate: ControlTestItem = {
+        ...target,
+        result,
+        testedDate: nextTestedDate,
+        reviewedDate: nextReviewedDate,
+        reviewer: details.reviewer?.trim() || currentActorName,
+        notes: details.notes !== undefined ? details.notes.trim() : target.notes,
+        exceptionSummary:
+          result === 'Fail' || result === 'Partial'
+            ? details.exceptionSummary?.trim()
+            : details.exceptionSummary?.trim() || target.exceptionSummary,
+        effectiveWithExceptions: isEffWithExc,
+        effectiveWithExceptionsJustification: isEffWithExc
+          ? details.effectiveWithExceptionsJustification?.trim()
+          : undefined,
+        published: isTestPublished(target) || isCompleted || result === 'In Review',
+      };
+
+      const shouldClearSignOffs =
+        hasAnyTestSignOff(target) && hasSignOffInvalidatingChanges(target, candidate);
+
       setControlTests((prev) =>
         prev.map((t) =>
           t.id === testId
             ? {
-                ...t,
-                result,
-                testedDate: nextTestedDate,
-                reviewedDate: nextReviewedDate,
-                reviewer: details.reviewer?.trim() || currentActorName,
-                notes:
-                  details.notes !== undefined ? details.notes.trim() : t.notes,
-                exceptionSummary:
-                  result === 'Fail' || result === 'Partial'
-                    ? details.exceptionSummary?.trim()
-                    : details.exceptionSummary?.trim() || t.exceptionSummary,
+                ...candidate,
+                preparerSignOff: shouldClearSignOffs ? undefined : target.preparerSignOff,
+                reviewerSignOff: shouldClearSignOffs ? undefined : target.reviewerSignOff,
+                signOffClearedNotice: shouldClearSignOffs
+                  ? `Preparer and Reviewer sign-offs were cleared on ${PROTOTYPE_TODAY_ISO} after outcome changes. Re-sign-off is required.`
+                  : target.signOffClearedNotice,
               }
             : t,
         ),
@@ -1135,11 +1433,18 @@ export default function App() {
           ),
         );
         showToast(
-          `${target.id} marked ${result} · ${target.controlCode} synced to ${nextEffectiveness}`,
-          'success',
+          shouldClearSignOffs
+            ? `${target.id} marked ${result} · Sign-offs cleared (re-sign-off required)`
+            : `${target.id} marked ${result} · ${target.controlCode} synced to ${nextEffectiveness}`,
+          shouldClearSignOffs ? 'info' : 'success',
         );
       } else {
-        showToast(`${target.id} moved to ${result}`, 'success');
+        showToast(
+          shouldClearSignOffs
+            ? `${target.id} moved to ${result} · Sign-offs cleared`
+            : `${target.id} moved to ${result}`,
+          shouldClearSignOffs ? 'info' : 'success',
+        );
       }
     },
     [
@@ -1148,6 +1453,100 @@ export default function App() {
       scopedControlTests,
       showToast,
     ],
+  );
+
+  const handleUpdateTestSamples = useCallback(
+    (testId: string, nextSamples: ControlTestSampleRow[]) => {
+      if (!roleConfig.canEditControlTests) {
+        showToast('Editing sample results is restricted in this role', 'warning');
+        return;
+      }
+      const target = scopedControlTests.find((t) => t.id === testId);
+      if (!target) return;
+
+      const changed = !sampleRowsEqual(target.samples, nextSamples);
+      const shouldClearSignOffs = changed && hasAnyTestSignOff(target);
+
+      setControlTests((prev) =>
+        prev.map((t) =>
+          t.id === testId
+            ? {
+                ...t,
+                samples: nextSamples,
+                preparerSignOff: shouldClearSignOffs ? undefined : t.preparerSignOff,
+                reviewerSignOff: shouldClearSignOffs ? undefined : t.reviewerSignOff,
+                signOffClearedNotice: shouldClearSignOffs
+                  ? `Preparer and Reviewer sign-offs were cleared on ${PROTOTYPE_TODAY_ISO} after sample-level edits. Re-sign-off is required.`
+                  : t.signOffClearedNotice,
+              }
+            : t,
+        ),
+      );
+
+      showToast(
+        shouldClearSignOffs
+          ? `Sample grid saved for ${testId} — prior sign-offs cleared`
+          : `Sample grid saved for ${testId} (demo state)`,
+        shouldClearSignOffs ? 'info' : 'success',
+      );
+    },
+    [roleConfig.canEditControlTests, scopedControlTests, showToast],
+  );
+
+  const handleSignOffTest = useCallback(
+    (testId: string, role: 'preparer' | 'reviewer') => {
+      if (!roleConfig.canEditControlTests) {
+        showToast('Sign-off is restricted in this role', 'warning');
+        return;
+      }
+      const target = scopedControlTests.find((t) => t.id === testId);
+      if (!target) return;
+
+      if (role === 'reviewer') {
+        const isReviewer =
+          previewRole === 'auditor' ||
+          previewRole === 'admin' ||
+          previewRole === 'project_manager';
+        if (!isReviewer) {
+          showToast('Reviewer sign-off requires Auditor, PM, or Admin role', 'warning');
+          return;
+        }
+        const gate = canReviewerSignOffTest(target);
+        if (!gate.ok) {
+          showToast(
+            `Cannot sign off ${testId}: ${gate.openNotesCount} open review note${gate.openNotesCount === 1 ? '' : 's'} remain.`,
+            'warning',
+          );
+          return;
+        }
+      }
+
+      setControlTests((prev) =>
+        prev.map((t) => {
+          if (t.id !== testId) return t;
+          const stamp = { signedBy: currentActorName, signedAt: PROTOTYPE_TODAY_ISO };
+          return role === 'preparer'
+            ? {
+                ...t,
+                preparerSignOff: stamp,
+                signOffClearedNotice: t.reviewerSignOff ? undefined : t.signOffClearedNotice,
+              }
+            : {
+                ...t,
+                reviewer: currentActorName,
+                reviewedDate: PROTOTYPE_TODAY_ISO,
+                reviewerSignOff: stamp,
+                signOffClearedNotice: undefined,
+              };
+        }),
+      );
+
+      showToast(
+        `${testId} ${role === 'preparer' ? 'preparer' : 'reviewer'} sign-off recorded (demo state)`,
+        'success',
+      );
+    },
+    [currentActorName, previewRole, roleConfig.canEditControlTests, scopedControlTests, showToast],
   );
 
   const handleToggleReviewNoteStatus = useCallback(
@@ -2340,6 +2739,7 @@ export default function App() {
             ownerOptions={activeOwnerOptions}
             onNavigate={setActiveView}
             onEditProject={handleOpenEditProject}
+            onTransitionProject={handleTransitionProject}
             onSaveObjective={handleSaveObjective}
             onUpdateObjectiveProgress={handleUpdateObjectiveProgress}
             onDeleteObjective={handleDeleteObjective}
@@ -2457,7 +2857,11 @@ export default function App() {
             }
             onCloseCreateModal={() => setIsCreateTestOpen(false)}
             onSaveTest={handleSaveTest}
+            onBulkCreateTests={handleBulkCreateTests}
             onUpdateTestOutcome={handleUpdateTestOutcome}
+            onUpdateTestSamples={handleUpdateTestSamples}
+            onSignOffTest={handleSignOffTest}
+            onToggleReviewNoteStatus={handleToggleReviewNoteStatus}
             onNavigate={setActiveView}
           />
         );
