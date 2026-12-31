@@ -16,6 +16,7 @@ export type NavItemId =
   | 'rcm'
   | 'control-testing'
   | 'evidence'
+  | 'data-checks'
   | 'issues-actions'
   | 'reports-analytics'
   | 'history'
@@ -97,6 +98,12 @@ export const NAV_ITEMS: NavItemConfig[] = [
     label: 'Evidence',
     section: 'workspace',
     description: 'Collected artifacts, policy attestations, and audit verification files',
+  },
+  {
+    id: 'data-checks',
+    label: 'Data Checks',
+    section: 'workspace',
+    description: 'Client-side CSV upload, column mapping, check preview, and sample promotion',
   },
   {
     id: 'issues-actions',

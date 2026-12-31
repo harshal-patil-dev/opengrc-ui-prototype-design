@@ -22,6 +22,7 @@ import {
 import { AcceptInvitationView } from './components/AcceptInvitationView';
 import type { InvitationState } from './components/AcceptInvitationView';
 import { DashboardView } from './components/DashboardView';
+import { DataChecksView } from './components/DataChecksView';
 import { EvidenceView } from './components/EvidenceView';
 import { GlobalSearchView } from './components/GlobalSearchView';
 import { OrganizationHistoryView } from './components/OrganizationHistoryView';
@@ -125,8 +126,10 @@ import {
   computeMemberAssignmentBreakdown,
   getActiveMemberNames,
 } from './utils/team';
+import type { DataCheckFlaggedRow } from './utils/dataChecks';
 import {
   COMPLETED_TEST_RESULTS,
+  MAX_DEMO_SAMPLE_GRID_ROWS,
   buildSampleRows,
   canReviewerSignOffTest,
   canTransitionEvidenceStatus,
@@ -1503,6 +1506,102 @@ export default function App() {
     [roleConfig.canEditControlTests, scopedControlTests, showToast],
   );
 
+  const handlePromoteSamplesToTest = useCallback(
+    (
+      testId: string,
+      flaggedRows: DataCheckFlaggedRow[],
+    ): { ok: boolean; addedCount?: number; message?: string } => {
+      if (!roleConfig.canEditControlTests || roleConfig.readOnly) {
+        return {
+          ok: false,
+          message: 'Promoting flagged CSV rows into test samples is restricted in this role.',
+        };
+      }
+      if (flaggedRows.length === 0) {
+        return {
+          ok: false,
+          message: 'Select at least one flagged row to promote.',
+        };
+      }
+      const target = scopedControlTests.find((t) => t.id === testId);
+      if (!target) {
+        return {
+          ok: false,
+          message: 'Selected control test is no longer available in your scope.',
+        };
+      }
+
+      const existingSamples = buildSampleRows(
+        target.sampleSize,
+        target.controlCode,
+        target.samples,
+      );
+      const remainingCapacity = MAX_DEMO_SAMPLE_GRID_ROWS - existingSamples.length;
+      if (remainingCapacity <= 0) {
+        return {
+          ok: false,
+          message: `${testId} already has the maximum demo grid capacity of ${MAX_DEMO_SAMPLE_GRID_ROWS} sample rows.`,
+        };
+      }
+
+      const rowsToAdd = flaggedRows.slice(0, remainingCapacity);
+      const appended: ControlTestSampleRow[] = rowsToAdd.map((row, idx) => {
+        const nextNum = String(existingSamples.length + idx + 1).padStart(2, '0');
+        return {
+          id: `SMP-${nextNum}`,
+          label: `Sample ${nextNum}`,
+          reference: row.recordId,
+          attributeChecked: `${row.checkLabel} (${row.column})`,
+          status: 'Pending',
+          note: `CSV Row ${row.rowNumber}: ${row.reason}`,
+        };
+      });
+      const nextSamples = [...existingSamples, ...appended];
+      const shouldClearSignOffs = hasAnyTestSignOff(target);
+
+      setControlTests((prev) =>
+        prev.map((t) =>
+          t.id === testId
+            ? {
+                ...t,
+                sampleSize: nextSamples.length,
+                samples: nextSamples,
+                preparerSignOff: shouldClearSignOffs ? undefined : t.preparerSignOff,
+                reviewerSignOff: shouldClearSignOffs ? undefined : t.reviewerSignOff,
+                signOffClearedNotice: shouldClearSignOffs
+                  ? `Preparer and Reviewer sign-offs were cleared on ${PROTOTYPE_TODAY_ISO} after CSV samples were promoted from Data Checks. Re-sign-off is required.`
+                  : t.signOffClearedNotice,
+              }
+            : t,
+        ),
+      );
+
+      const truncatedNote =
+        flaggedRows.length > rowsToAdd.length
+          ? ` (capped at ${MAX_DEMO_SAMPLE_GRID_ROWS} demo sample rows)`
+          : '';
+      const signOffNote = shouldClearSignOffs ? ' — prior sign-offs cleared' : '';
+      showToast(
+        `Promoted ${appended.length} flagged CSV row${appended.length === 1 ? '' : 's'} to ${testId}${truncatedNote}${signOffNote} (demo state)`,
+        shouldClearSignOffs ? 'info' : 'success',
+      );
+      return {
+        ok: true,
+        addedCount: appended.length,
+        message:
+          flaggedRows.length > rowsToAdd.length
+            ? `Added ${appended.length} of ${flaggedRows.length} rows due to the ${MAX_DEMO_SAMPLE_GRID_ROWS}-row demo grid cap.`
+            : undefined,
+      };
+    },
+    [
+      roleConfig.canEditControlTests,
+      roleConfig.readOnly,
+      scopedControlTests,
+      showToast,
+    ],
+  );
+
   const handleSignOffTest = useCallback(
     (testId: string, role: 'preparer' | 'reviewer') => {
       if (!roleConfig.canEditControlTests) {
@@ -2578,6 +2677,7 @@ export default function App() {
       activeView === 'my-tasks' ||
       activeView === 'my-work' ||
       activeView === 'rcm' ||
+      activeView === 'data-checks' ||
       activeView === 'search'
     ) {
       return undefined;
@@ -2928,6 +3028,18 @@ export default function App() {
             onSubmitEvidence={handleSubmitEvidence}
             onReviewEvidence={handleReviewEvidence}
             onNavigate={setActiveView}
+          />
+        );
+      case 'data-checks':
+        return (
+          <DataChecksView
+            controlTests={scopedControlTests}
+            canPromoteSamples={roleConfig.canEditControlTests}
+            readOnly={roleConfig.readOnly}
+            scopeLabel={roleConfig.controlTestScopeLabel}
+            onPromoteSamplesToTest={handlePromoteSamplesToTest}
+            onNavigate={setActiveView}
+            onNotify={(msg, tone) => showToast(msg, tone ?? 'info')}
           />
         );
       case 'issues-actions':
